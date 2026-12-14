@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>大富翁 · 局域网对战</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__icon">🎲</span>
+        <div>
+          <strong>大富翁</strong>
+          <small>局域网对战</small>
+        </div>
+      </div>
+      <div class="turnbar" id="turnbar"></div>
+      <div class="top-actions">
+        <span class="conn" id="conn"></span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="game-col">
+        <div class="board-shell">
+          <div class="board" id="board">
+            <div class="center-panel" id="centerPanel"></div>
+          </div>
+        </div>
+        <div class="action-panels" id="actionPanels"></div>
+      </section>
+
+      <aside class="side-col">
+        <div class="card">
+          <div class="card__head"><span>👥</span><h3>玩家</h3></div>
+          <div id="players" class="players"></div>
+        </div>
+        <div class="card log-card">
+          <div class="card__head"><span>📜</span><h3>游戏动态</h3></div>
+          <div id="log" class="log"></div>
+        </div>
+        <div class="card chat-card">
+          <div class="card__head"><span>💬</span><h3>聊天</h3></div>
+          <div id="chatLog" class="chat-log"></div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" type="text" maxlength="120" placeholder="说点什么…" autocomplete="off">
+            <button type="submit">发送</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="modalLayer" class="modal-layer hidden"></div>
+  <div id="lobbyLayer" class="lobby-layer"></div>
+  <div id="floatNotices" class="float-notices"></div>
+  <div id="toastBox" class="toast-box"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/client.js"></script>
+</body>
+</html>

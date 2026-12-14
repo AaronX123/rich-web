@@ -1,0 +1,669 @@
+// 大富翁·局域网 —— 服务端权威游戏引擎
+// 所有状态与判定都在服务端完成，客户端只负责展示与发出操作指令。
+
+const {
+  START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
+  CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
+} = require('./config');
+
+const N = TILES.length;
+const clone = (obj) => JSON.parse(JSON.stringify(obj));
+const randInt = (n) => Math.floor(Math.random() * n);
+const pick = (arr) => arr[randInt(arr.length)];
+const fmt = (n) => Number(n).toLocaleString('zh-CN');
+
+class Game {
+  constructor(io) {
+    this.io = io;
+    this.hostId = null;
+    this.state = this.freshState();
+  }
+
+  freshState() {
+    return {
+      phase: 'lobby',            // lobby | roll | decision | end | over
+      players: [],
+      tileState: TILES.map(() => ({ ownerId: null, level: 0, blockade: null })),
+      currentIndex: 0,
+      turn: 0,
+      pending: null,
+      lastEvent: null,
+      events: [],
+      eventSeq: 0,
+      log: [],
+      winner: null,
+    };
+  }
+
+  // ---------- 基础工具 ----------
+  serialize() {
+    return { ...clone(this.state), tiles: TILES, config: CLIENT_CONFIG };
+  }
+
+  broadcast() {
+    this.io.emit('state', this.serialize());
+  }
+
+  log(text, type = 'system') {
+    const entry = { text, type, at: Date.now() };
+    this.state.log.unshift(entry);
+    if (this.state.log.length > 80) this.state.log.length = 80;
+  }
+
+  emitEvent(type, data = {}) {
+    this.state.eventSeq += 1;
+    const event = { type, ...data, seq: this.state.eventSeq };
+    this.state.lastEvent = event;
+    this.state.events.push(event);
+    if (this.state.events.length > 40) this.state.events.shift();
+  }
+
+  getPlayer(id) {
+    return this.state.players.find((p) => p.id === id);
+  }
+
+  getCurrent() {
+    return this.state.players[this.state.currentIndex];
+  }
+
+  activePlayers() {
+    return this.state.players.filter((p) => !p.bankrupt);
+  }
+
+  assertTurn(playerId, phases) {
+    const p = this.getPlayer(playerId);
+    if (!p || p.bankrupt) return null;
+    if (this.getCurrent() !== p) return null;
+    if (phases && !phases.includes(this.state.phase)) return null;
+    return p;
+  }
+
+  salaryFor(player) {
+    return START_SALARY + (player.skill === 'startBonus' ? 1500 : 0);
+  }
+
+  transfer(from, to, amount) {
+    from.money -= amount;
+    if (to) to.money += amount;
+  }
+
+  // ---------- 房间管理 ----------
+  addPlayer(id, name, characterId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已经开始，无法加入' };
+    if (this.state.players.length >= 6) return { ok: false, msg: '房间已满（最多 6 人）' };
+    if (this.getPlayer(id)) return { ok: true, msg: '你已在房间中' };
+
+    const used = this.state.players.map((p) => p.characterId);
+    let character = CHARACTERS.find((c) => c.id === characterId);
+    if (!character || used.includes(character.id)) {
+      character = CHARACTERS.find((c) => !used.includes(c.id)) || CHARACTERS[0];
+    }
+
+    const cleanName = String(name || '').trim().slice(0, 12) || `玩家${this.state.players.length + 1}`;
+    const player = {
+      id,
+      name: cleanName,
+      characterId: character.id,
+      avatar: character.emoji,
+      color: character.color,
+      skill: character.skill,
+      skillDesc: character.desc,
+      money: START_MONEY + (character.skill === 'richStart' ? 8000 : 0),
+      tickets: START_TICKETS,
+      position: 0,
+      items: [],
+      jailTurns: 0,
+      statusLabel: '',
+      skipTurns: 0,
+      bankrupt: false,
+      online: true,
+    };
+
+    this.state.players.push(player);
+    if (!this.hostId) this.hostId = id;
+    this.log(`${player.name}（${character.name}）加入了房间`, 'join');
+    this.broadcast();
+    return { ok: true };
+  }
+
+  removePlayer(id) {
+    const player = this.getPlayer(id);
+    if (!player) return;
+    player.online = false;
+
+    if (this.state.phase === 'lobby') {
+      this.state.players = this.state.players.filter((p) => p.id !== id);
+      if (this.hostId === id) this.hostId = this.state.players[0] ? this.state.players[0].id : null;
+    } else {
+      this.declareBankrupt(player, true);
+    }
+    this.log(`${player.name} 离开了游戏`, 'leave');
+    this.checkWin();
+    this.broadcast();
+  }
+
+  startGame(hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已开始' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以开始游戏' };
+    if (this.state.players.length < 2) return { ok: false, msg: '至少需要 2 名玩家' };
+
+    this.state.players.forEach((p) => { p.position = 0; });
+    this.state.phase = 'roll';
+    this.state.currentIndex = 0;
+    this.state.turn = 1;
+    this.state.pending = null;
+    this.log('🎲 游戏开始！由房主先掷骰子。', 'system');
+    this.emitEvent('gameStart', {});
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // ---------- 破产 / 胜利 ----------
+  declareBankrupt(player, silent = false) {
+    if (player.bankrupt) return;
+    player.bankrupt = true;
+    player.money = 0;
+    player.items = [];
+    // 土地收归银行
+    this.state.tileState.forEach((st) => {
+      if (st.ownerId === player.id) {
+        st.ownerId = null;
+        st.level = 0;
+        st.blockade = null;
+      }
+    });
+    this.log(`${player.name} 破产出局了！名下土地已收归银行。`, 'danger');
+    if (!silent) this.emitEvent('bankrupt', { playerId: player.id });
+  }
+
+  checkBankrupt(player) {
+    if (player && !player.bankrupt && player.money < 0) this.declareBankrupt(player);
+  }
+
+  checkWin() {
+    if (this.state.phase === 'over' || this.state.phase === 'lobby') return;
+    const alive = this.activePlayers();
+    if (alive.length === 1) {
+      this.state.phase = 'over';
+      this.state.winner = alive[0].id;
+      this.state.pending = null;
+      this.log(`🏆 ${alive[0].name} 成为最终赢家！`, 'win');
+      this.emitEvent('win', { playerId: alive[0].id, reason: 'last' });
+    }
+  }
+
+  endByTurnLimit() {
+    const alive = this.activePlayers();
+    const ranked = [...alive].sort((a, b) => this.netWorth(b) - this.netWorth(a));
+    this.state.phase = 'over';
+    this.state.winner = ranked[0] ? ranked[0].id : null;
+    this.state.pending = null;
+    this.log(`⏰ 回合上限到达，按总资产结算！`, 'win');
+    this.emitEvent('win', { playerId: this.state.winner, reason: 'turns' });
+  }
+
+  netWorth(player) {
+    let total = player.money;
+    this.state.tileState.forEach((st, i) => {
+      if (st.ownerId === player.id) total += TILES[i].price * (1 + st.level * HOUSE_COST_RATE);
+    });
+    return total;
+  }
+
+  // ---------- 地产计算 ----------
+  ownsFullGroup(player, group) {
+    const tiles = GROUP_TILES[group] || [];
+    return tiles.length > 0 && tiles.every((i) => this.state.tileState[i].ownerId === player.id);
+  }
+
+  calcRent(tile, st, owner) {
+    let rent = Math.round(tile.price * RENT_RATES[st.level]);
+    if (this.ownsFullGroup(owner, tile.group)) rent *= 2;
+    if (owner.skill === 'rentBoost') rent = Math.round(rent * 1.3);
+    return rent;
+  }
+
+  // ---------- 回合流程 ----------
+  advance() {
+    const guardLimit = this.state.players.length * 20 + 20;
+    let guard = 0;
+    while (guard++ < guardLimit) {
+      this.state.currentIndex = (this.state.currentIndex + 1) % this.state.players.length;
+      const p = this.getCurrent();
+      if (!p || p.bankrupt) continue;
+
+      let skipped = false;
+      if (p.skipTurns > 0) {
+        p.skipTurns -= 1;
+        this.log(`${p.name} 被乌龟困住，跳过本回合`, 'system');
+        skipped = true;
+      }
+      if (p.jailTurns > 0) {
+        p.jailTurns -= 1;
+        this.log(`${p.name} 仍在${p.statusLabel || '监狱'}，跳过本回合`, 'system');
+        if (p.jailTurns === 0) p.statusLabel = '';
+        skipped = true;
+      }
+      if (!skipped) {
+        this.state.turn += 1;
+        break;
+      }
+    }
+
+    if (this.state.turn > MAX_TURNS) {
+      this.endByTurnLimit();
+      return;
+    }
+    this.state.phase = 'roll';
+    this.state.pending = null;
+    this.broadcast();
+  }
+
+  rollDice(playerId) {
+    const p = this.assertTurn(playerId, ['roll']);
+    if (!p) return { ok: false, msg: '现在不是你的掷骰回合' };
+
+    const d1 = randInt(6) + 1;
+    const d2 = randInt(6) + 1;
+    const steps = d1 + d2;
+    const old = p.position;
+    const newPos = (old + steps) % N;
+    const passed = old + steps >= N;
+    const path = [];
+    for (let i = 1; i <= steps; i++) path.push((old + i) % N);
+
+    let salary = 0;
+    if (passed) {
+      salary = this.salaryFor(p);
+      p.money += salary;
+      this.log(`${p.name} 经过起点，获得工资 ¥${fmt(salary)}`, 'money');
+    }
+
+    p.position = newPos;
+    this.emitEvent('roll', { playerId: p.id, dice: [d1, d2], path, passed, salary, to: newPos });
+    this.log(`${p.name} 掷出 ${d1} + ${d2} = ${steps}，来到「${TILES[newPos].name}」`, 'roll');
+
+    this.resolveLanding(p, 0);
+    if (this.state.phase === 'roll') this.state.phase = 'end';
+    this.broadcast();
+    return { ok: true };
+  }
+
+  resolveLanding(player, chain) {
+    if (player.bankrupt) return;
+    const idx = player.position;
+    const tile = TILES[idx];
+    const st = this.state.tileState[idx];
+
+    // 路障先行结算
+    if (st.blockade && st.blockade.ownerId !== player.id) {
+      const owner = this.getPlayer(st.blockade.ownerId);
+      if (owner && !owner.bankrupt) {
+        const amount = st.blockade.amount;
+        this.transfer(player, owner, amount);
+        this.log(`${player.name} 触发${owner.name}的路障，赔付 ¥${fmt(amount)}`, 'danger');
+        this.emitEvent('pay', { fromId: player.id, toId: owner.id, amount, reason: '路障', tileIndex: idx });
+        this.checkBankrupt(player);
+      }
+      st.blockade = null;
+    }
+    if (player.bankrupt) return;
+
+    switch (tile.type) {
+      case 'property': {
+        if (!st.ownerId) {
+          const price = Math.round(tile.price * (player.skill === 'landDiscount' ? 0.8 : 1));
+          this.state.pending = { type: 'buy', playerId: player.id, tileIndex: idx, price };
+          this.state.phase = 'decision';
+          this.emitEvent('promptBuy', { playerId: player.id, tileIndex: idx, price });
+          this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}`, 'system');
+        } else if (st.ownerId === player.id) {
+          this.log(`${player.name} 回到了自己的「${tile.name}」`, 'system');
+        } else {
+          const owner = this.getPlayer(st.ownerId);
+          if (owner && !owner.bankrupt) {
+            const rent = this.calcRent(tile, st, owner);
+            this.transfer(player, owner, rent);
+            this.log(`${player.name} 向 ${owner.name} 支付「${tile.name}」租金 ¥${fmt(rent)}`, 'danger');
+            this.emitEvent('pay', { fromId: player.id, toId: owner.id, amount: rent, reason: '租金', tileIndex: idx });
+            this.checkBankrupt(player);
+          }
+        }
+        break;
+      }
+      case 'fate':
+        this.drawFate(player, chain);
+        break;
+      case 'news':
+        this.drawNews(player, chain);
+        break;
+      case 'shop':
+        this.log(`${player.name} 来到商店，可以购买道具卡`, 'system');
+        break;
+      case 'jail': {
+        const turns = Math.max(1, 3 - (player.skill === 'shortJail' ? 1 : 0));
+        player.jailTurns = turns;
+        player.statusLabel = '监狱';
+        this.log(`${player.name} 被关进监狱 ${turns} 回合`, 'danger');
+        this.emitEvent('status', { playerId: player.id, label: '监狱', turns });
+        break;
+      }
+      case 'hospital': {
+        const turns = Math.max(1, 2 - (player.skill === 'shortJail' ? 1 : 0));
+        player.jailTurns = turns;
+        player.statusLabel = '医院';
+        this.log(`${player.name} 住院 ${turns} 回合`, 'danger');
+        this.emitEvent('status', { playerId: player.id, label: '医院', turns });
+        break;
+      }
+      case 'tax':
+        player.money -= tile.amount;
+        this.log(`${player.name} 缴纳税金 ¥${fmt(tile.amount)}`, 'danger');
+        this.emitEvent('pay', { fromId: player.id, toId: null, amount: tile.amount, reason: '税金', tileIndex: idx });
+        this.checkBankrupt(player);
+        break;
+      case 'lottery':
+        player.tickets += 20;
+        player.money += 1000;
+        this.log(`${player.name} 抽中大奖：¥1000 和 20 点券！`, 'money');
+        this.emitEvent('prize', { playerId: player.id, money: 1000, tickets: 20 });
+        break;
+      case 'start':
+      case 'free':
+        this.log(`${player.name} 在「${tile.name}」稍作休息`, 'system');
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ---------- 命运 / 事件 ----------
+  drawFate(player, chain) {
+    const card = pick(FATE_CARDS);
+    this.log(`${player.name} 抽到命运 · ${card.title}：${card.text}`, 'fate');
+    this.emitEvent('card', { kind: 'fate', card, playerId: player.id });
+    this.applyEffect(card.effect, player, chain);
+  }
+
+  drawNews(player, chain) {
+    const card = pick(NEWS_CARDS);
+    this.log(`${player.name} 触发事件 · ${card.title}：${card.text}`, 'news');
+    this.emitEvent('card', { kind: 'news', card, playerId: player.id });
+    this.applyEffect(card.effect, player, chain);
+  }
+
+  applyEffect(effect, player, chain) {
+    if (!effect || player.bankrupt) return;
+    const alive = this.activePlayers();
+
+    switch (effect.type) {
+      case 'money':
+        player.money += effect.value;
+        if (effect.value !== 0) this.emitEvent('cash', { playerId: player.id, amount: effect.value });
+        this.checkBankrupt(player);
+        break;
+
+      case 'tickets':
+        player.tickets += effect.value;
+        break;
+
+      case 'move': {
+        const old = player.position;
+        const steps = effect.steps;
+        const dir = steps >= 0 ? 1 : -1;
+        const count = Math.abs(steps);
+        const path = [];
+        for (let i = 1; i <= count; i++) path.push((((old + dir * i) % N) + N) % N);
+        const passed = steps > 0 && old + steps >= N;
+        if (passed) {
+          const salary = this.salaryFor(player);
+          player.money += salary;
+          this.log(`${player.name} 经过起点，获得工资 ¥${fmt(salary)}`, 'money');
+        }
+        player.position = (((old + steps) % N) + N) % N;
+        this.emitEvent('move', { playerId: player.id, path, to: player.position, passed });
+        if (chain < 3) this.resolveLanding(player, chain + 1);
+        break;
+      }
+
+      case 'goto': {
+        player.position = effect.index;
+        this.emitEvent('move', { playerId: player.id, path: [effect.index], to: effect.index });
+        if (effect.salary) {
+          const salary = this.salaryFor(player);
+          player.money += salary;
+          this.log(`${player.name} 在起点领取工资 ¥${fmt(salary)}`, 'money');
+        }
+        if (chain < 3 && TILES[effect.index].type !== 'start') this.resolveLanding(player, chain + 1);
+        break;
+      }
+
+      case 'jail':
+      case 'hospital': {
+        const turns = Math.max(1, effect.turns - (player.skill === 'shortJail' ? 1 : 0));
+        player.jailTurns = turns;
+        player.statusLabel = effect.type === 'jail' ? '监狱' : '医院';
+        player.position = effect.type === 'jail' ? 14 : 28;
+        this.emitEvent('status', { playerId: player.id, label: player.statusLabel, turns });
+        this.emitEvent('move', { playerId: player.id, path: [player.position], to: player.position });
+        break;
+      }
+
+      case 'getFromAll':
+        alive.forEach((o) => {
+          if (o.id !== player.id) {
+            this.transfer(o, player, effect.value);
+            this.checkBankrupt(o);
+          }
+        });
+        break;
+
+      case 'payAll':
+        alive.forEach((o) => {
+          if (o.id !== player.id && !player.bankrupt) this.transfer(player, o, effect.value);
+        });
+        this.checkBankrupt(player);
+        break;
+
+      case 'allMoney':
+        alive.forEach((o) => {
+          o.money += effect.value;
+          this.checkBankrupt(o);
+        });
+        if (effect.value > 0) this.emitEvent('cashAll', { amount: effect.value });
+        break;
+
+      case 'allTickets':
+        alive.forEach((o) => { o.tickets += effect.value; });
+        break;
+
+      case 'allMoneyAndTickets':
+        alive.forEach((o) => {
+          o.money += effect.money;
+          o.tickets += effect.tickets;
+          this.checkBankrupt(o);
+        });
+        break;
+
+      case 'jackpot': {
+        const candidates = this.activePlayers();
+        candidates.forEach((o) => {
+          o.money -= effect.pay;
+          this.checkBankrupt(o);
+        });
+        const winners = this.activePlayers();
+        if (winners.length) {
+          const winner = pick(winners);
+          winner.money += effect.prize;
+          this.log(`🎉 ${winner.name} 赢得世界杯竞猜 ¥${fmt(effect.prize)}！`, 'money');
+          this.emitEvent('prize', { playerId: winner.id, money: effect.prize, tickets: 0 });
+        }
+        break;
+      }
+
+      default:
+        break;
+    }
+
+    this.checkWin();
+  }
+
+  // ---------- 购买 / 建造 ----------
+  decideBuy(playerId, yes) {
+    const pending = this.state.pending;
+    if (!pending || pending.type !== 'buy' || pending.playerId !== playerId) {
+      return { ok: false, msg: '当前没有待处理的购买' };
+    }
+    const player = this.getPlayer(playerId);
+    const tile = TILES[pending.tileIndex];
+    if (yes) {
+      if (player.money < pending.price) return { ok: false, msg: '资金不足，无法购买' };
+      player.money -= pending.price;
+      this.state.tileState[pending.tileIndex].ownerId = player.id;
+      this.log(`${player.name} 以 ¥${fmt(pending.price)} 买下了「${tile.name}」`, 'buy');
+      this.emitEvent('buy', { playerId: player.id, tileIndex: pending.tileIndex, price: pending.price });
+    } else {
+      this.log(`${player.name} 放弃购买「${tile.name}」`, 'system');
+    }
+    this.state.pending = null;
+    this.state.phase = 'end';
+    this.broadcast();
+    return { ok: true };
+  }
+
+  buildHouse(playerId, tileIndex) {
+    const player = this.assertTurn(playerId, ['end']);
+    if (!player) return { ok: false, msg: '只能在自己回合的行动阶段建造' };
+    const tile = TILES[tileIndex];
+    const st = this.state.tileState[tileIndex];
+    if (!tile || tile.type !== 'property') return { ok: false, msg: '这不是一块土地' };
+    if (st.ownerId !== player.id) return { ok: false, msg: '这不是你的土地' };
+    if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
+    if (!this.ownsFullGroup(player, tile.group)) return { ok: false, msg: '需要先集齐同色区的全部土地' };
+
+    const cost = Math.round(tile.price * HOUSE_COST_RATE);
+    if (player.money < cost) return { ok: false, msg: '资金不足' };
+    player.money -= cost;
+    st.level += 1;
+    this.log(`${player.name} 在「${tile.name}」建造到 ${st.level} 级，花费 ¥${fmt(cost)}`, 'buy');
+    this.emitEvent('build', { playerId: player.id, tileIndex, level: st.level, cost });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // ---------- 道具 ----------
+  buyItem(playerId, itemId) {
+    const player = this.getPlayer(playerId);
+    if (!player || player.bankrupt) return { ok: false, msg: '你已出局' };
+    if (this.getCurrent() !== player || !['roll', 'end'].includes(this.state.phase)) {
+      return { ok: false, msg: '只能在自己回合购买道具' };
+    }
+    const item = ITEMS.find((i) => i.id === itemId);
+    if (!item) return { ok: false, msg: '道具不存在' };
+    if (player.tickets < item.cost) return { ok: false, msg: '点券不足' };
+
+    player.tickets -= item.cost;
+    player.items.push(item.id);
+    this.log(`${player.name} 花费 ${item.cost} 点券购买「${item.name}」`, 'item');
+    this.emitEvent('itemBuy', { playerId: player.id, itemId });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  useItem(playerId, itemId, targetId) {
+    const player = this.assertTurn(playerId, ['end']);
+    if (!player) return { ok: false, msg: '只能在自己回合的行动阶段使用道具' };
+    const item = ITEMS.find((i) => i.id === itemId);
+    if (!item) return { ok: false, msg: '道具不存在' };
+    const idx = player.items.indexOf(itemId);
+    if (idx < 0) return { ok: false, msg: '你没有这个道具' };
+
+    let target = null;
+    if (item.target) {
+      target = this.getPlayer(targetId);
+      if (!target || target.bankrupt || target.id === player.id) {
+        return { ok: false, msg: '请选择一名有效的对手' };
+      }
+    }
+
+    player.items.splice(idx, 1);
+    const mult = player.skill === 'itemBoost' ? 2 : 1;
+
+    switch (item.id) {
+      case 'missile': {
+        const amount = 1000 * mult;
+        target.money -= amount;
+        const turns = Math.max(1, 2 - (target.skill === 'shortJail' ? 1 : 0));
+        target.jailTurns = Math.max(target.jailTurns, turns);
+        target.statusLabel = '医院';
+        target.position = 28;
+        this.log(`${player.name} 向 ${target.name} 发射飞弹，造成 ¥${fmt(amount)} 伤害！`, 'danger');
+        this.emitEvent('move', { playerId: target.id, path: [28], to: 28 });
+        this.checkBankrupt(target);
+        break;
+      }
+      case 'turtle': {
+        target.skipTurns += 2;
+        this.log(`${player.name} 对 ${target.name} 使用乌龟，跳过 2 回合`, 'item');
+        break;
+      }
+      case 'devil': {
+        const amount = 800 * mult;
+        target.money -= amount;
+        this.log(`${player.name} 对 ${target.name} 使用恶魔，损失 ¥${fmt(amount)}`, 'danger');
+        this.checkBankrupt(target);
+        break;
+      }
+      case 'angel':
+        player.money += 1000;
+        player.jailTurns = 0;
+        player.skipTurns = 0;
+        player.statusLabel = '';
+        this.log(`${player.name} 受到天使庇佑，获得 ¥1000 并解除异常状态`, 'money');
+        break;
+      case 'roadblock':
+        this.state.tileState[player.position].blockade = { ownerId: player.id, amount: 600 };
+        this.log(`${player.name} 在「${TILES[player.position].name}」设置了路障`, 'item');
+        break;
+      default:
+        break;
+    }
+
+    this.emitEvent('itemUse', { playerId: player.id, itemId, targetId: target ? target.id : null });
+    this.checkWin();
+    this.broadcast();
+    return { ok: true };
+  }
+
+  endTurn(playerId) {
+    const player = this.assertTurn(playerId, ['end']);
+    if (!player) return { ok: false, msg: '现在不能结束回合' };
+    this.log(`${player.name} 结束了回合`, 'system');
+    this.advance();
+    return { ok: true };
+  }
+
+  chat(playerId, message) {
+    const player = this.getPlayer(playerId);
+    if (!player) return;
+    const text = String(message || '').trim().slice(0, 120);
+    if (!text) return;
+    this.log(`${player.name}：${text}`, 'chat');
+    this.broadcast();
+  }
+
+  // 游戏结束后由房主重置回大厅，保留原玩家
+  resetGame(hostId) {
+    if (this.state.phase !== 'over') return { ok: false, msg: '游戏结束后才能重开' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以重开游戏' };
+    const players = this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }));
+    this.hostId = null;
+    this.state = this.freshState();
+    players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
+    this.log('房间已重置，可以再次开始游戏。', 'system');
+    this.broadcast();
+    return { ok: true };
+  }
+}
+
+module.exports = { Game };
