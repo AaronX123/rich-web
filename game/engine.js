@@ -652,9 +652,8 @@ class Game {
     this.broadcast();
   }
 
-  // 游戏结束后由房主重置回大厅，保留原玩家
+  // 由房主重置回大厅，保留原玩家。任何阶段都可重开（前端有二次确认）
   resetGame(hostId) {
-    if (this.state.phase !== 'over') return { ok: false, msg: '游戏结束后才能重开' };
     if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以重开游戏' };
     const players = this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }));
     this.hostId = null;

@@ -51,6 +51,8 @@ input { font-family: inherit; }
 .turn-badge.live { background: #fff3cd; color: #9a6b00; }
 .conn { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #eafaf1; color: #1e8449; white-space: nowrap; }
 .conn.off { background: #fdedec; color: #c0392b; }
+.reset-btn { white-space: nowrap; color: #b9770e; border-color: #e6c47a; }
+.reset-btn:hover { background: #fff3cd; }
 
 /* ---------- 布局 ---------- */
 .layout {

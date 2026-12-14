@@ -485,8 +485,22 @@
         <h2>${winner ? esc(winner.name) + ' 获胜！' : '游戏结束'}</h2>
         <p>${ui.modal.reason === 'turns' ? '回合上限到达，按总资产结算。' : '其他玩家全部破产，坚持到最后！'}<br>恭喜通关 🎉</p>
         <div class="modal__actions">
-          ${isHost ? '<button class="btn btn-gold" data-action="reset">再来一局</button>' : ''}
+          ${isHost ? '<button class="btn btn-gold" data-action="askReset">再来一局</button>' : ''}
           <button class="btn btn-ghost" data-action="closeModal">查看棋盘</button>
+        </div>
+      </div>`;
+      return;
+    }
+
+    if (ui.modal && ui.modal.kind === 'confirmReset') {
+      layer.classList.remove('hidden');
+      layer.innerHTML = `<div class="modal">
+        <div class="modal__icon">🔄</div>
+        <h2>重新开始游戏？</h2>
+        <p>将清空当前进度，<b>所有玩家回到大厅</b>，需要重新加入并开始。<br>此操作不可撤销。</p>
+        <div class="modal__actions">
+          <button class="btn btn-gold" data-action="reset">确认重新开始</button>
+          <button class="btn btn-ghost" data-action="closeModal">取消</button>
         </div>
       </div>`;
       return;
@@ -526,6 +540,10 @@
   function render() {
     if (!state) return;
     renderTurnbar();
+    // 「重新开始」按钮仅房主可见，任何阶段都可重置整局
+    const isHost = state.players.length > 0 && state.players[0].id === myId;
+    const resetBtn = $('#resetBtn');
+    if (resetBtn) resetBtn.classList.toggle('hidden', !isHost);
     updateBoard();
     renderCenter();
     renderPanels();
@@ -703,6 +721,10 @@
         break;
       case 'closeNotice':
         dismissNotice(target.closest('.float-notice'));
+        break;
+      case 'askReset':
+        ui.modal = { kind: 'confirmReset' };
+        renderModal();
         break;
       case 'reset':
         ui.modal = null;
