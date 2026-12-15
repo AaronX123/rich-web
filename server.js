@@ -30,6 +30,10 @@ io.on('connection', (socket) => {
     reply(cb, game.addPlayer(socket.id, data && data.name, data && data.characterId));
   });
 
+  socket.on('setMap', (mapId, cb) => {
+    reply(cb, game.setMap(mapId, socket.id));
+  });
+
   socket.on('startGame', (arg, cb) => {
     // 兼容两种调用：startGame(cb) 与 startGame(null, cb)
     const callback = typeof arg === 'function' ? arg : cb;

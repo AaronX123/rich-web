@@ -12,13 +12,14 @@ const HOUSE_COST_RATE = 0.5; // 每级建造费用 = 地价 * 该系数
 const RENT_RATES = [0.1, 0.5, 1.0, 1.5, 2.0, 3.0];
 
 // ---------- 角色 ----------
+// avatar 为从大富翁4素材抽取的立绘，emoji 作为加载失败时的降级显示
 const CHARACTERS = [
-  { id: 'atu',    name: '阿土伯',   emoji: '🧑‍🌾', color: '#b5651d', desc: '每次经过起点额外获得 ¥1500',       skill: 'startBonus' },
-  { id: 'mei',    name: '孙小美',   emoji: '🥋',   color: '#e8436b', desc: '购买土地享受 8 折',               skill: 'landDiscount' },
-  { id: 'money',  name: '钱夫人',   emoji: '💃',   color: '#a569bd', desc: '初始资金额外多 ¥8000',           skill: 'richStart' },
-  { id: 'salan',  name: '沙隆巴斯', emoji: '🧔',   color: '#2e86c1', desc: '收取租金提升 30%',               skill: 'rentBoost' },
-  { id: 'beibei', name: '金贝贝',   emoji: '👶',   color: '#e5982c', desc: '入狱/住院回合数减少 1',           skill: 'shortJail' },
-  { id: 'ninja',  name: '忍太郎',   emoji: '🥷',   color: '#566573', desc: '攻击类道具伤害翻倍',             skill: 'itemBoost' },
+  { id: 'atu',    name: '阿土伯',   emoji: '🧑‍🌾', color: '#b5651d', desc: '每次经过起点额外获得 ¥1500',       skill: 'startBonus', avatar: '/assets/chars/atu.png' },
+  { id: 'mei',    name: '孙小美',   emoji: '🥋',   color: '#e8436b', desc: '购买土地享受 8 折',               skill: 'landDiscount', avatar: '/assets/chars/mei.png' },
+  { id: 'money',  name: '钱夫人',   emoji: '💃',   color: '#a569bd', desc: '初始资金额外多 ¥8000',           skill: 'richStart',    avatar: '/assets/chars/money.png' },
+  { id: 'salan',  name: '沙隆巴斯', emoji: '🧔',   color: '#2e86c1', desc: '收取租金提升 30%',               skill: 'rentBoost',    avatar: '/assets/chars/salan.png' },
+  { id: 'beibei', name: '金贝贝',   emoji: '👶',   color: '#e5982c', desc: '入狱/住院回合数减少 1',           skill: 'shortJail',    avatar: '/assets/chars/beibei.png' },
+  { id: 'ninja',  name: '忍太郎',   emoji: '🥷',   color: '#566573', desc: '攻击类道具伤害翻倍',             skill: 'itemBoost',    avatar: '/assets/chars/ninja.png' },
 ];
 
 // ---------- 棋盘 ----------
@@ -47,7 +48,7 @@ const GROUP_NAMES = {
 };
 
 // 每一格的定义，顺序即行走顺序。
-const TILE_SPECS = [
+const WORLD_TILE_SPECS = [
   { type: 'start',    name: '起点' },                                             // 0
   { type: 'property', name: '台北',   group: 'red',    price: 2000 },             // 1
   { type: 'property', name: '香港',   group: 'red',    price: 2200 },             // 2
@@ -90,59 +91,134 @@ const TILE_SPECS = [
   { type: 'fate',     name: '命运' },                                             // 39
 ];
 
+// 中国之旅地图：特殊格位置与环游世界一致，仅替换地产城市与主题文案
+const CHINA_TILE_SPECS = [
+  { type: 'start',    name: '北京·起点', icon: '🏁' },                           // 0
+  { type: 'property', name: '北京',   group: 'red',    price: 2000, icon: '🏯' }, // 1  华北
+  { type: 'property', name: '天津',   group: 'red',    price: 2200, icon: '🏠' }, // 2
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 3
+  { type: 'property', name: '承德',   group: 'red',    price: 2400, icon: '🏛️' }, // 4
+  { type: 'news',     name: '事件',   icon: '📰' },                               // 5
+  { type: 'property', name: '沈阳',   group: 'orange', price: 2600, icon: '🏭' }, // 6  东北
+  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 7
+  { type: 'property', name: '大连',   group: 'orange', price: 2800, icon: '⚓' }, // 8
+  { type: 'property', name: '哈尔滨', group: 'orange', price: 3000, icon: '❄️' }, // 9
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 10
+  { type: 'property', name: '青岛',   group: 'yellow', price: 3200, icon: '🌊' }, // 11 华东
+  { type: 'news',     name: '事件',   icon: '📰' },                               // 12
+  { type: 'property', name: '济南',   group: 'yellow', price: 3400, icon: '⛲' }, // 13
+  { type: 'jail',     name: '监狱',   icon: '🚔' },                               // 14
+  { type: 'property', name: '南京',   group: 'yellow', price: 3600, icon: '🏯' }, // 15
+  { type: 'property', name: '西安',   group: 'green',  price: 3800, icon: '🏯' }, // 16 中西
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 17
+  { type: 'property', name: '成都',   group: 'green',  price: 4000, icon: '🐼' }, // 18
+  { type: 'property', name: '重庆',   group: 'green',  price: 4200, icon: '🏔️' }, // 19
+  { type: 'tax',      name: '税金',   amount: 1500, icon: '💸' },                 // 20
+  { type: 'property', name: '武汉',   group: 'blue',   price: 4400, icon: '🌉' }, // 21 华中南
+  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 22
+  { type: 'property', name: '长沙',   group: 'blue',   price: 4600, icon: '🏞️' }, // 23
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 24
+  { type: 'property', name: '广州',   group: 'blue',   price: 4800, icon: '🌴' }, // 25
+  { type: 'news',     name: '事件',   icon: '📰' },                               // 26
+  { type: 'property', name: '上海',   group: 'purple', price: 5000, icon: '🏙️' }, // 27 沿海
+  { type: 'hospital', name: '医院',   icon: '🏥' },                               // 28
+  { type: 'property', name: '杭州',   group: 'purple', price: 5200, icon: '🌿' }, // 29
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 30
+  { type: 'property', name: '深圳',   group: 'purple', price: 5600, icon: '🏢' }, // 31
+  { type: 'news',     name: '事件',   icon: '📰' },                               // 32
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 33
+  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 34
+  { type: 'tax',      name: '税金',   amount: 2000, icon: '💸' },                 // 35
+  { type: 'lottery',  name: '抽奖',   icon: '🎁' },                               // 36
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 37
+  { type: 'free',     name: '休息',   icon: '☕' },                               // 38
+  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 39
+];
+
 const TILE_ICONS = {
   start: '🏁', property: '🏠', fate: '🍀', news: '📰', shop: '🛒',
   jail: '🚔', hospital: '🏥', tax: '💸', lottery: '🎁', free: '☕',
 };
 
-const positions = perimeterPositions();
-const TILES = TILE_SPECS.map((spec, i) => ({
-  index: i,
-  ...spec,
-  x: positions[i].x,
-  y: positions[i].y,
-  icon: spec.icon || TILE_ICONS[spec.type],
-  color: spec.group ? GROUP_COLORS[spec.group] : null,
-  groupName: spec.group ? GROUP_NAMES[spec.group] : null,
-}));
+// 由格子定义生成带坐标的完整地图数据
+function buildTiles(specs) {
+  const positions = perimeterPositions();
+  return specs.map((spec, i) => ({
+    index: i,
+    ...spec,
+    x: positions[i].x,
+    y: positions[i].y,
+    icon: spec.icon || TILE_ICONS[spec.type],
+    color: spec.group ? GROUP_COLORS[spec.group] : null,
+    groupName: spec.group ? GROUP_NAMES[spec.group] : null,
+  }));
+}
 
 // 每个色区包含的地块索引
-const GROUP_TILES = {};
-TILES.forEach((t, i) => {
-  if (t.type === 'property') {
-    if (!GROUP_TILES[t.group]) GROUP_TILES[t.group] = [];
-    GROUP_TILES[t.group].push(i);
-  }
-});
+function buildGroupTiles(tiles) {
+  const groups = {};
+  tiles.forEach((t, i) => {
+    if (t.type === 'property') {
+      if (!groups[t.group]) groups[t.group] = [];
+      groups[t.group].push(i);
+    }
+  });
+  return groups;
+}
+
+// ---------- 地图注册表（新增地图只需在此登记） ----------
+const WORLD_TILES = buildTiles(WORLD_TILE_SPECS);
+const CHINA_TILES = buildTiles(CHINA_TILE_SPECS);
+const MAPS = {
+  world: {
+    id: 'world', name: '环游世界', desc: '台北 · 香港 · 东京 · 纽约 · 巴黎',
+    tiles: WORLD_TILES, groupTiles: buildGroupTiles(WORLD_TILES),
+  },
+  china: {
+    id: 'china', name: '中国之旅', desc: '北京 · 西安 · 成都 · 上海 · 深圳',
+    tiles: CHINA_TILES, groupTiles: buildGroupTiles(CHINA_TILES),
+  },
+};
+const DEFAULT_MAP = 'world';
+function getMap(id) { return MAPS[id] || MAPS[DEFAULT_MAP]; }
+// 供客户端选择的地图列表
+const MAP_LIST = Object.values(MAPS).map((m) => ({
+  id: m.id, name: m.name, desc: m.desc,
+  propertyCount: m.tiles.filter((t) => t.type === 'property').length,
+}));
+
+// 默认地图导出，保持向后兼容
+const TILES = MAPS[DEFAULT_MAP].tiles;
+const GROUP_TILES = MAPS[DEFAULT_MAP].groupTiles;
 
 // ---------- 命运卡 ----------
 const FATE_CARDS = [
-  { id: 'f01', icon: '🎰', title: '彩票中奖', text: '你中了头彩，获得 ¥5000！',            effect: { type: 'money', value: 5000 } },
-  { id: 'f02', icon: '🧧', title: '新年红包', text: '收到亲友红包，获得 ¥1200。',          effect: { type: 'money', value: 1200 } },
-  { id: 'f03', icon: '🏦', title: '银行分红', text: '银行分红到账，获得 ¥2500。',          effect: { type: 'money', value: 2500 } },
-  { id: 'f04', icon: '🧾', title: '税务稽查', text: '需要补缴税款 ¥1500。',               effect: { type: 'money', value: -1500 } },
-  { id: 'f05', icon: '🚗', title: '汽车抛锚', text: '修车花掉 ¥800。',                    effect: { type: 'money', value: -800 } },
-  { id: 'f06', icon: '🛍️', title: '疯狂购物', text: '刷卡购物，花费 ¥1800。',             effect: { type: 'money', value: -1800 } },
-  { id: 'f07', icon: '🎫', title: '点券奖励', text: '获得 25 点券，快去商店逛逛！',       effect: { type: 'tickets', value: 25 } },
-  { id: 'f08', icon: '🎯', title: '搭个顺风车', text: '向前移动 5 格。',                   effect: { type: 'move', steps: 5 } },
-  { id: 'f09', icon: '↩️', title: '走错路了', text: '向后退 3 格。',                       effect: { type: 'move', steps: -3 } },
-  { id: 'f10', icon: '🚔', title: '违章停车', text: '被警察拘留 2 回合。',                 effect: { type: 'jail', turns: 2 } },
-  { id: 'f11', icon: '🏥', title: '突发疾病', text: '紧急住院 2 回合。',                   effect: { type: 'hospital', turns: 2 } },
-  { id: 'f12', icon: '🤝', title: '人情红包', text: '其他玩家每人给你 ¥400。',            effect: { type: 'getFromAll', value: 400 } },
-  { id: 'f13', icon: '🍽️', title: '请客吃饭', text: '你请其他玩家吃饭，每人 ¥300。',      effect: { type: 'payAll', value: 300 } },
-  { id: 'f14', icon: '🏁', title: '免费旅行', text: '直接前往起点并领取工资！',           effect: { type: 'goto', index: 0, salary: true } },
+  { id: 'f01', icon: '🎰', title: '彩票中奖', text: '你中了头彩，获得 ¥5000！',            effect: { type: 'money', value: 5000 }, image: '/assets/cards/card-0004.jpg' },
+  { id: 'f02', icon: '🧧', title: '新年红包', text: '收到亲友红包，获得 ¥1200。',          effect: { type: 'money', value: 1200 }, image: '/assets/cards/card-0010.jpg' },
+  { id: 'f03', icon: '🏦', title: '银行分红', text: '银行分红到账，获得 ¥2500。',          effect: { type: 'money', value: 2500 }, image: '/assets/cards/card-0006.jpg' },
+  { id: 'f04', icon: '🧾', title: '税务稽查', text: '需要补缴税款 ¥1500。',               effect: { type: 'money', value: -1500 }, image: '/assets/cards/card-0012.jpg' },
+  { id: 'f05', icon: '🚗', title: '汽车抛锚', text: '修车花掉 ¥800。',                    effect: { type: 'money', value: -800 }, image: '/assets/cards/card-0007.jpg' },
+  { id: 'f06', icon: '🛍️', title: '疯狂购物', text: '刷卡购物，花费 ¥1800。',             effect: { type: 'money', value: -1800 }, image: '/assets/cards/card-0015.jpg' },
+  { id: 'f07', icon: '🎫', title: '点券奖励', text: '获得 25 点券，快去商店逛逛！',       effect: { type: 'tickets', value: 25 }, image: '/assets/cards/card-0009.jpg' },
+  { id: 'f08', icon: '🎯', title: '搭个顺风车', text: '向前移动 5 格。',                   effect: { type: 'move', steps: 5 }, image: '/assets/cards/card-0011.jpg' },
+  { id: 'f09', icon: '↩️', title: '走错路了', text: '向后退 3 格。',                       effect: { type: 'move', steps: -3 }, image: '/assets/cards/card-0005.jpg' },
+  { id: 'f10', icon: '🚔', title: '违章停车', text: '被警察拘留 2 回合。',                 effect: { type: 'jail', turns: 2 }, image: '/assets/cards/card-0013.jpg' },
+  { id: 'f11', icon: '🏥', title: '突发疾病', text: '紧急住院 2 回合。',                   effect: { type: 'hospital', turns: 2 }, image: '/assets/cards/card-0016.jpg' },
+  { id: 'f12', icon: '🤝', title: '人情红包', text: '其他玩家每人给你 ¥400。',            effect: { type: 'getFromAll', value: 400 }, image: '/assets/cards/card-0008.jpg' },
+  { id: 'f13', icon: '🍽️', title: '请客吃饭', text: '你请其他玩家吃饭，每人 ¥300。',      effect: { type: 'payAll', value: 300 }, image: '/assets/cards/card-0014.jpg' },
+  { id: 'f14', icon: '🏁', title: '免费旅行', text: '直接前往起点并领取工资！',           effect: { type: 'goto', index: 0, salary: true }, image: '/assets/cards/card-0017.jpg' },
 ];
 
 // ---------- 新闻事件卡（影响全体） ----------
 const NEWS_CARDS = [
-  { id: 'n01', icon: '📈', title: '股市大涨', text: '所有玩家获得 ¥1500！',                effect: { type: 'allMoney', value: 1500 } },
-  { id: 'n02', icon: '📉', title: '股市崩盘', text: '所有玩家损失 ¥1200。',                effect: { type: 'allMoney', value: -1200 } },
-  { id: 'n03', icon: '🎁', title: '节日福利', text: '所有玩家获得 ¥800 与 10 点券。',      effect: { type: 'allMoneyAndTickets', money: 800, tickets: 10 } },
-  { id: 'n04', icon: '🎫', title: '点券派送', text: '所有玩家获得 15 点券。',              effect: { type: 'allTickets', value: 15 } },
-  { id: 'n05', icon: '🏆', title: '世界杯竞猜', text: '每人下注 ¥500，幸运儿独得 ¥4000！', effect: { type: 'jackpot', pay: 500, prize: 4000 } },
-  { id: 'n06', icon: '⛽', title: '油价飙升', text: '所有玩家损失 ¥700。',                effect: { type: 'allMoney', value: -700 } },
-  { id: 'n07', icon: '🩺', title: '健康补贴', text: '所有玩家获得 ¥600 医疗补贴。',        effect: { type: 'allMoney', value: 600 } },
-  { id: 'n08', icon: '🧧', title: '政府分红', text: '所有玩家获得 ¥2000！',               effect: { type: 'allMoney', value: 2000 } },
+  { id: 'n01', icon: '📈', title: '股市大涨', text: '所有玩家获得 ¥1500！',                effect: { type: 'allMoney', value: 1500 }, image: '/assets/cards/card-0018.jpg' },
+  { id: 'n02', icon: '📉', title: '股市崩盘', text: '所有玩家损失 ¥1200。',                effect: { type: 'allMoney', value: -1200 }, image: '/assets/cards/card-0019.jpg' },
+  { id: 'n03', icon: '🎁', title: '节日福利', text: '所有玩家获得 ¥800 与 10 点券。',      effect: { type: 'allMoneyAndTickets', money: 800, tickets: 10 }, image: '/assets/cards/card-0004.jpg' },
+  { id: 'n04', icon: '🎫', title: '点券派送', text: '所有玩家获得 15 点券。',              effect: { type: 'allTickets', value: 15 }, image: '/assets/cards/card-0009.jpg' },
+  { id: 'n05', icon: '🏆', title: '世界杯竞猜', text: '每人下注 ¥500，幸运儿独得 ¥4000！', effect: { type: 'jackpot', pay: 500, prize: 4000 }, image: '/assets/cards/card-0006.jpg' },
+  { id: 'n06', icon: '⛽', title: '油价飙升', text: '所有玩家损失 ¥700。',                effect: { type: 'allMoney', value: -700 }, image: '/assets/cards/card-0012.jpg' },
+  { id: 'n07', icon: '🩺', title: '健康补贴', text: '所有玩家获得 ¥600 医疗补贴。',        effect: { type: 'allMoney', value: 600 }, image: '/assets/cards/card-0010.jpg' },
+  { id: 'n08', icon: '🧧', title: '政府分红', text: '所有玩家获得 ¥2000！',               effect: { type: 'allMoney', value: 2000 }, image: '/assets/cards/card-0005.jpg' },
 ];
 
 // ---------- 道具卡 ----------
@@ -156,11 +232,13 @@ const ITEMS = [
 
 // 发送给浏览器的只读配置
 const CLIENT_CONFIG = {
-  characters: CHARACTERS.map(({ id, name, emoji, color, desc }) => ({ id, name, emoji, color, desc })),
+  characters: CHARACTERS.map(({ id, name, emoji, color, desc, avatar }) => ({ id, name, emoji, color, desc, avatar })),
   items: ITEMS.map(({ id, name, icon, cost, target, desc }) => ({ id, name, icon, cost, target, desc })),
+  maps: MAP_LIST,
 };
 
 module.exports = {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
+  MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 };

@@ -28,6 +28,31 @@
   };
 
   // ---------- 通用 ----------
+  // 头像：优先真实立绘，加载失败自动降级为 emoji
+  // 音效（浏览器需用户交互后才能播放，失败时静默忽略）
+  const sounds = {};
+  let soundEnabled = true;
+  function playSound(name) {
+    if (!soundEnabled) return;
+    try {
+      if (!sounds[name]) sounds[name] = new Audio('/assets/audio/' + name + '.m4a');
+      const a = sounds[name];
+      a.currentTime = 0;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* 忽略音频错误 */ }
+  }
+
+  function avatarHtml(obj, cssClass) {
+    const url = obj && (obj.avatarUrl || obj.avatar);
+    const emoji = obj && (obj.emoji || obj.avatar) || '🙂';
+    const cls = cssClass || '';
+    if (url && /\.(png|jpe?g|webp)/i.test(url)) {
+      return `<img class="${cls}" src="${esc(url)}" alt="" onerror="this.outerHTML='<span class=\\'${cls}\\'>${emoji}</span>'">`;
+    }
+    return `<span class="${cls}">${emoji}</span>`;
+  }
+
   function myPlayer() { return state ? state.players.find((p) => p.id === myId) : null; }
   function currentPlayer() {
     return state && state.phase !== 'lobby' ? state.players[state.currentIndex] : null;
@@ -77,7 +102,11 @@
   // ---------- 棋盘 ----------
   function ensureBoard() {
     const board = $('#board');
-    if (board.querySelector('.tile')) return;
+    const mapId = state.mapId || 'world';
+    if (board.dataset.mapId === mapId && board.querySelector('.tile')) return;
+    // 地图切换：清除旧格子后按新地图重建
+    board.querySelectorAll('.tile').forEach((el) => el.remove());
+    board.dataset.mapId = mapId;
     state.tiles.forEach((t) => {
       const d = document.createElement('div');
       d.className = 'tile tile--' + t.type + (t.type === 'property' ? '' : ' tile--special');
@@ -115,7 +144,7 @@
 
       const pieces = state.players.filter((p) => !p.bankrupt && p.position === i);
       d.querySelector('.tile__pieces').innerHTML = pieces.map((p) =>
-        `<div class="piece${ui.movingPlayer === p.id ? ' hidden' : ''}" data-pid="${p.id}" style="background:${p.color}" title="${esc(p.name)}">${p.avatar}</div>`
+        `<div class="piece${ui.movingPlayer === p.id ? ' hidden' : ''}" data-pid="${p.id}" style="background:${p.color}" title="${esc(p.name)}">${avatarHtml(p)}</div>`
       ).join('');
     });
   }
@@ -135,11 +164,16 @@
     if (!player) return;
     ui.movingPlayer = playerId;
     updateBoard();
+    playSound('move');
 
     const board = $('#board');
     const fly = document.createElement('div');
     fly.className = 'fly-piece';
-    fly.textContent = player.avatar;
+    if (player.avatarUrl) {
+      fly.innerHTML = `<img src="${esc(player.avatarUrl)}" alt="">`;
+    } else {
+      fly.textContent = player.avatar;
+    }
     fly.style.background = player.color;
     const start = tileCenter(path[0]);
     fly.style.transform = `translate(${start.x}px, ${start.y}px)`;
@@ -216,14 +250,15 @@
     const el = $('#turnbar');
     if (!state) { el.innerHTML = ''; return; }
     if (state.phase === 'lobby') {
-      el.innerHTML = `<span class="turn-chip">🏠 大厅等待中 · ${state.players.length} 名玩家</span>`;
+      const mapName = (state.map && state.map.name) || '';
+      el.innerHTML = `<span class="turn-chip">🗺️ ${esc(mapName)} · ${state.players.length} 名玩家</span>`;
       return;
     }
     const cur = currentPlayer();
     const labels = { roll: '掷骰阶段', decision: '购买决策', end: '行动阶段', over: '游戏结束' };
     el.innerHTML =
       `<span class="turn-chip">第 <b>${state.turn}</b> 回合</span>` +
-      (cur ? `<span class="turn-chip"><span class="avatar">${cur.avatar}</span>${esc(cur.name)}</span>` : '') +
+      (cur ? `<span class="turn-chip">${avatarHtml(cur, 'avatar')}${esc(cur.name)}</span>` : '') +
       `<span class="turn-badge ${state.phase === 'over' ? '' : 'live'}">${labels[state.phase] || ''}</span>`;
   }
 
@@ -261,8 +296,9 @@
         <button class="btn ${ui.panels.build ? 'active' : ''}" data-action="togglePanel" data-panel="build">🏗️ 建造</button>
       </div>` : '';
 
+    const mapName = (state.map && state.map.name) || '大富翁';
     el.innerHTML = `
-      <div class="center-title">🎲 大富翁</div>
+      <div class="center-title">🎲 ${esc(mapName)}</div>
       <div class="dice-box" id="diceBox">
         <div class="die">${DICE[ui.dice[0]]}</div>
         <div class="die">${DICE[ui.dice[1]]}</div>
@@ -349,7 +385,7 @@
       if (p.blockade) tags.push('<span class="status-tag">🛑 路障</span>');
       const pos = tileAt(p.position);
       return `<div class="player-card ${currentPlayer() && currentPlayer().id === p.id ? 'current' : ''} ${p.bankrupt ? 'bankrupt' : ''}">
-        <div class="player-card__avatar" style="background:${p.color}">${p.avatar}</div>
+        <div class="player-card__avatar" style="background:${p.color}">${avatarHtml(p)}</div>
         <div>
           <div class="player-card__name">${esc(p.name)}${p.id === myId ? '<span class="me-tag">你</span>' : ''}</div>
           <div class="player-card__meta">${p.bankrupt ? '已出局' : esc(pos ? pos.name : '')} · ${p.items.length} 道具</div>
@@ -390,7 +426,7 @@
         <div class="char-grid">
           ${chars.map((c) => `<div class="char-card ${ui.char === c.id ? 'selected' : ''} ${used.includes(c.id) ? 'disabled' : ''}"
             data-action="selectChar" data-char="${c.id}">
-            <div class="char-card__avatar">${c.emoji}</div>
+            <div class="char-card__avatar">${avatarHtml(c)}</div>
             <div class="char-card__name" style="color:${c.color}">${esc(c.name)}</div>
             <div class="char-card__desc">${esc(c.desc)}</div>
           </div>`).join('')}
@@ -402,12 +438,27 @@
     }
 
     const isHost = state.players.length > 0 && state.players[0].id === myId;
+    const maps = (state.config && state.config.maps) || [];
+    const mapCards = maps.map((m) => `
+      <div class="map-card ${state.mapId === m.id ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
+           ${isHost ? `data-action="selectMap" data-map="${m.id}"` : ''}>
+        <div class="map-card__icon">${m.id === 'china' ? '🐉' : '🌍'}</div>
+        <div class="map-card__body">
+          <div class="map-card__name">${esc(m.name)}</div>
+          <div class="map-card__desc">${esc(m.desc)}</div>
+          <div class="map-card__meta">${m.propertyCount} 块土地 · 6 个色区</div>
+        </div>
+        ${state.mapId === m.id ? '<div class="map-card__check">✓</div>' : ''}
+      </div>`).join('');
     layer.innerHTML = `<div class="lobby">
       <h1>🏠 游戏大厅</h1>
       <div class="subtitle">等待玩家加入，房主点击开始</div>
+      <div class="field-label">${isHost ? '选择地图（点击切换）' : '本次地图：' + esc((state.map && state.map.name) || '')}</div>
+      <div class="map-grid">${mapCards}</div>
+      <div class="field-label" style="margin-top:14px">房间玩家</div>
       <div class="room-players">
         ${state.players.map((p, i) => `<div class="room-player">
-          <span class="avatar">${p.avatar}</span>
+          ${avatarHtml(p, 'avatar')}
           <span class="who">${esc(p.name)} ${p.id === myId ? '（你）' : ''}</span>
           ${i === 0 ? '<span class="host-tag">房主</span>' : ''}
         </div>`).join('')}
@@ -449,8 +500,11 @@
     if (ui.modal && ui.modal.kind === 'card') {
       const c = ui.modal.card;
       layer.classList.remove('hidden');
-      layer.innerHTML = `<div class="modal">
-        <div class="modal__icon">${c.icon}</div>
+      const cardArt = c.image
+        ? `<div class="modal__art"><img src="${esc(c.image)}" alt="" onerror="this.parentNode.style.display='none'"></div>`
+        : `<div class="modal__icon">${c.icon}</div>`;
+      layer.innerHTML = `<div class="modal modal--card">
+        ${cardArt}
         <div class="modal__tag ${ui.modal.cardKind === 'news' ? 'news' : ''}">${ui.modal.cardKind === 'news' ? '📰 新闻事件' : '🍀 命运卡牌'}</div>
         <h2>${esc(c.title)}</h2>
         <p>${esc(c.text)}</p>
@@ -468,7 +522,7 @@
         <p>「${esc(item ? item.name : '')}」将对以下玩家生效</p>
         <div class="modal__actions">
           ${state.players.filter((p) => p.id !== myId && !p.bankrupt).map((p) =>
-            `<button class="btn btn-ghost" data-action="targetPlayer" data-item="${item.id}" data-target="${p.id}">${p.avatar} ${esc(p.name)}</button>`
+            `<button class="btn btn-ghost" data-action="targetPlayer" data-item="${item.id}" data-target="${p.id}">${avatarHtml(p)} ${esc(p.name)}</button>`
           ).join('')}
           <button class="btn btn-ghost" data-action="closeModal">取消</button>
         </div>
@@ -570,6 +624,7 @@
           ui.dice = e.dice;
           renderCenter();
           shakeDice();
+          playSound('roll');
           runAnimation(() => animateMove(e.playerId, e.path));
           if (e.passed) toast(`经过起点，工资 +${money(e.salary)}！`);
           break;
@@ -578,6 +633,7 @@
           break;
         case 'card': {
           showCard(e);
+          playSound('event');
           const p = state.players.find((x) => x.id === e.playerId);
           const fx = e.card && e.card.effect;
           if (p && fx && fx.type === 'getFromAll') {
@@ -628,6 +684,7 @@
         case 'prize': {
           const p = state.players.find((x) => x.id === e.playerId);
           if (p) showNotice('🎁', `<b style="color:${p.color}">${esc(p.name)}</b> 抽中大奖：<b class="amt">${money(e.money)}</b> 与 ${e.tickets} 点券`, 'gain');
+          playSound('prize');
           break;
         }
         case 'cash': {
@@ -651,6 +708,7 @@
           const p = state.players.find((x) => x.id === e.playerId);
           const tile = tileAt(e.tileIndex);
           if (p && tile) showNotice(tile.icon || '🏠', `<b style="color:${p.color}">${esc(p.name)}</b> 以 <b class="amt">${money(e.price)}</b> 买下「${esc(tile.name)}」`, 'asset');
+          playSound('buy');
           break;
         }
         case 'build': {
@@ -698,6 +756,9 @@
         act('join', { name: ui.name, characterId: ui.char });
         break;
       }
+      case 'selectMap':
+        act('setMap', target.dataset.map);
+        break;
       case 'start':
         act('startGame');
         break;
@@ -721,6 +782,10 @@
         break;
       case 'closeNotice':
         dismissNotice(target.closest('.float-notice'));
+        break;
+      case 'toggleSound':
+        soundEnabled = !soundEnabled;
+        target.textContent = soundEnabled ? '🔊' : '🔇';
         break;
       case 'askReset':
         ui.modal = { kind: 'confirmReset' };

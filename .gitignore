@@ -1,6 +1,16 @@
 # 依赖目录（体积大，可本地重新 npm install 生成）
 node_modules/
 
+# 大富翁4原始素材包（体积巨大，仅保留 public/assets 下精简后的素材）
+/assets/
+
+# 本地临时目录与脚本
+.tmp_assets/
+patch_config.py
+
+# 预览工具生成的媒体缓存元数据
+*.miora
+
 # WorkBuddy 本地工作记录
 .workbuddy/
 

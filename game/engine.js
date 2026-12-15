@@ -4,9 +4,9 @@
 const {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
+  MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 } = require('./config');
 
-const N = TILES.length;
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const randInt = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[randInt(arr.length)];
@@ -22,8 +22,9 @@ class Game {
   freshState() {
     return {
       phase: 'lobby',            // lobby | roll | decision | end | over
+      mapId: DEFAULT_MAP,        // 当前地图（大厅内房主可切换）
       players: [],
-      tileState: TILES.map(() => ({ ownerId: null, level: 0, blockade: null })),
+      tileState: getMap(DEFAULT_MAP).tiles.map(() => ({ ownerId: null, level: 0, blockade: null })),
       currentIndex: 0,
       turn: 0,
       pending: null,
@@ -36,8 +37,17 @@ class Game {
   }
 
   // ---------- 基础工具 ----------
+  tiles() { return getMap(this.state.mapId).tiles; }
+  groupTiles() { return getMap(this.state.mapId).groupTiles; }
+  n() { return this.tiles().length; }
+
   serialize() {
-    return { ...clone(this.state), tiles: TILES, config: CLIENT_CONFIG };
+    return {
+      ...clone(this.state),
+      tiles: this.tiles(),
+      map: { id: this.state.mapId, name: getMap(this.state.mapId).name },
+      config: CLIENT_CONFIG,
+    };
   }
 
   broadcast() {
@@ -88,6 +98,21 @@ class Game {
   }
 
   // ---------- 房间管理 ----------
+  // 大厅内由房主切换地图；切换后重置棋盘归属
+  setMap(mapId, hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏开始后不能更换地图' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以更换地图' };
+    if (!MAPS[mapId]) return { ok: false, msg: '地图不存在' };
+    if (this.state.mapId === mapId) return { ok: true };
+
+    this.state.mapId = mapId;
+    this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
+    this.log(`房主将地图切换为「${getMap(mapId).name}」`, 'system');
+    this.emitEvent('mapChange', { mapId });
+    this.broadcast();
+    return { ok: true };
+  }
+
   addPlayer(id, name, characterId) {
     if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已经开始，无法加入' };
     if (this.state.players.length >= 6) return { ok: false, msg: '房间已满（最多 6 人）' };
@@ -105,6 +130,7 @@ class Game {
       name: cleanName,
       characterId: character.id,
       avatar: character.emoji,
+      avatarUrl: character.avatar || null,
       color: character.color,
       skill: character.skill,
       skillDesc: character.desc,
@@ -205,14 +231,14 @@ class Game {
   netWorth(player) {
     let total = player.money;
     this.state.tileState.forEach((st, i) => {
-      if (st.ownerId === player.id) total += TILES[i].price * (1 + st.level * HOUSE_COST_RATE);
+      if (st.ownerId === player.id) total += this.tiles()[i].price * (1 + st.level * HOUSE_COST_RATE);
     });
     return total;
   }
 
   // ---------- 地产计算 ----------
   ownsFullGroup(player, group) {
-    const tiles = GROUP_TILES[group] || [];
+    const tiles = this.groupTiles()[group] || [];
     return tiles.length > 0 && tiles.every((i) => this.state.tileState[i].ownerId === player.id);
   }
 
@@ -267,10 +293,10 @@ class Game {
     const d2 = randInt(6) + 1;
     const steps = d1 + d2;
     const old = p.position;
-    const newPos = (old + steps) % N;
-    const passed = old + steps >= N;
+    const newPos = (old + steps) % this.n();
+    const passed = old + steps >= this.n();
     const path = [];
-    for (let i = 1; i <= steps; i++) path.push((old + i) % N);
+    for (let i = 1; i <= steps; i++) path.push((old + i) % this.n());
 
     let salary = 0;
     if (passed) {
@@ -281,7 +307,7 @@ class Game {
 
     p.position = newPos;
     this.emitEvent('roll', { playerId: p.id, dice: [d1, d2], path, passed, salary, to: newPos });
-    this.log(`${p.name} 掷出 ${d1} + ${d2} = ${steps}，来到「${TILES[newPos].name}」`, 'roll');
+    this.log(`${p.name} 掷出 ${d1} + ${d2} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
     this.resolveLanding(p, 0);
     if (this.state.phase === 'roll') this.state.phase = 'end';
@@ -292,7 +318,7 @@ class Game {
   resolveLanding(player, chain) {
     if (player.bankrupt) return;
     const idx = player.position;
-    const tile = TILES[idx];
+    const tile = this.tiles()[idx];
     const st = this.state.tileState[idx];
 
     // 路障先行结算
@@ -413,14 +439,15 @@ class Game {
         const dir = steps >= 0 ? 1 : -1;
         const count = Math.abs(steps);
         const path = [];
-        for (let i = 1; i <= count; i++) path.push((((old + dir * i) % N) + N) % N);
-        const passed = steps > 0 && old + steps >= N;
+        const nn = this.n();
+        for (let i = 1; i <= count; i++) path.push((((old + dir * i) % nn) + nn) % nn);
+        const passed = steps > 0 && old + steps >= nn;
         if (passed) {
           const salary = this.salaryFor(player);
           player.money += salary;
           this.log(`${player.name} 经过起点，获得工资 ¥${fmt(salary)}`, 'money');
         }
-        player.position = (((old + steps) % N) + N) % N;
+        player.position = (((old + steps) % nn) + nn) % nn;
         this.emitEvent('move', { playerId: player.id, path, to: player.position, passed });
         if (chain < 3) this.resolveLanding(player, chain + 1);
         break;
@@ -434,7 +461,7 @@ class Game {
           player.money += salary;
           this.log(`${player.name} 在起点领取工资 ¥${fmt(salary)}`, 'money');
         }
-        if (chain < 3 && TILES[effect.index].type !== 'start') this.resolveLanding(player, chain + 1);
+        if (chain < 3 && this.tiles()[effect.index].type !== 'start') this.resolveLanding(player, chain + 1);
         break;
       }
 
@@ -515,7 +542,7 @@ class Game {
       return { ok: false, msg: '当前没有待处理的购买' };
     }
     const player = this.getPlayer(playerId);
-    const tile = TILES[pending.tileIndex];
+    const tile = this.tiles()[pending.tileIndex];
     if (yes) {
       if (player.money < pending.price) return { ok: false, msg: '资金不足，无法购买' };
       player.money -= pending.price;
@@ -534,7 +561,7 @@ class Game {
   buildHouse(playerId, tileIndex) {
     const player = this.assertTurn(playerId, ['end']);
     if (!player) return { ok: false, msg: '只能在自己回合的行动阶段建造' };
-    const tile = TILES[tileIndex];
+    const tile = this.tiles()[tileIndex];
     const st = this.state.tileState[tileIndex];
     if (!tile || tile.type !== 'property') return { ok: false, msg: '这不是一块土地' };
     if (st.ownerId !== player.id) return { ok: false, msg: '这不是你的土地' };
@@ -623,7 +650,7 @@ class Game {
         break;
       case 'roadblock':
         this.state.tileState[player.position].blockade = { ownerId: player.id, amount: 600 };
-        this.log(`${player.name} 在「${TILES[player.position].name}」设置了路障`, 'item');
+        this.log(`${player.name} 在「${this.tiles()[player.position].name}」设置了路障`, 'item');
         break;
       default:
         break;

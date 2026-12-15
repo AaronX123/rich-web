@@ -108,7 +108,9 @@ input { font-family: inherit; }
   width: 17px; height: 17px; border-radius: 50%;
   font-size: 12px; border: 2px solid #fff;
   box-shadow: 0 1px 4px rgba(0,0,0,.3);
+  overflow: hidden; padding: 0;
 }
+.piece img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .piece.hidden { opacity: 0; }
 .tile--special { background: #fff8e7; }
 .tile--start { background: #d5f5e3; }
@@ -180,8 +182,9 @@ input { font-family: inherit; }
   border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 16px; border: 2px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.35);
   transition: transform .12s linear;
-  pointer-events: none;
+  pointer-events: none; overflow: hidden; padding: 0;
 }
+.fly-piece img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 
 /* ---------- 操作面板 ---------- */
 .action-panels { display: grid; gap: 12px; margin-top: 14px; }
@@ -296,6 +299,29 @@ input { font-family: inherit; }
 .room-player .host-tag { font-size: 10px; background: #f39c12; color: #fff; padding: 2px 7px; border-radius: 999px; }
 .room-tip { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.6; }
 
+/* ---------- 大厅地图选择 ---------- */
+.map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.map-card {
+  display: flex; align-items: center; gap: 10px;
+  border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px;
+  background: #fffefa; position: relative;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.map-card:not(.readonly) { cursor: pointer; }
+.map-card:not(.readonly):hover { transform: translateY(-2px); border-color: #e6c47a; }
+.map-card.selected { border-color: var(--accent2); background: #fef5e7; }
+.map-card.readonly { opacity: .92; }
+.map-card__icon { font-size: 30px; flex: none; }
+.map-card__body { min-width: 0; flex: 1; }
+.map-card__name { font-weight: 900; font-size: 14px; }
+.map-card__desc { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+.map-card__meta { font-size: 10px; color: #b9770e; margin-top: 3px; }
+.map-card__check {
+  position: absolute; top: 6px; right: 8px;
+  color: var(--accent2); font-weight: 900; font-size: 16px;
+}
+@media (max-width: 560px) { .map-grid { grid-template-columns: 1fr; } }
+
 /* ---------- Toast ---------- */
 .toast-box { position: fixed; top: 76px; right: 20px; z-index: 90; display: grid; gap: 8px; }
 .toast {
@@ -388,3 +414,35 @@ input { font-family: inherit; }
 @keyframes noticeIn { from { transform: translateY(-14px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 @keyframes noticeOut { to { transform: translateY(-10px); opacity: 0; } }
 @keyframes noticeBar { from { width: 100%; } to { width: 0; } }
+
+/* ---------- 大富翁4素材：头像与卡面 ---------- */
+.turn-chip .avatar img,
+.player-card__avatar img,
+.room-player .avatar img,
+.char-card__avatar img {
+  width: 100%; height: 100%;
+  object-fit: cover; object-position: center;
+  display: block; border-radius: inherit;
+}
+.player-card__avatar, .turn-chip .avatar, .room-player .avatar {
+  overflow: hidden; padding: 0;
+}
+.turn-chip .avatar, .room-player .avatar {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%; vertical-align: middle;
+  background: rgba(0,0,0,.06);
+}
+.turn-chip .avatar { width: 24px; height: 24px; }
+.char-card__avatar {
+  width: 68px; height: 68px; margin: 0 auto;
+  border-radius: 50%; overflow: hidden;
+  border: 2px solid #d9c79c;
+}
+.char-card__avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.modal--card { padding-top: 14px; }
+.modal__art { display: flex; justify-content: center; margin-bottom: 10px; }
+.modal__art img {
+  width: 100%; max-width: 240px; height: auto;
+  border-radius: 12px; border: 3px solid #d9c79c;
+  box-shadow: 0 4px 12px rgba(0,0,0,.18);
+}
