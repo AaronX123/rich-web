@@ -105,9 +105,25 @@
   const DEFAULT_RULES = {
     startSalary: 3000, startMoney: 20000, startTickets: 30, maxTurns: 200,
     maxHouse: 5, houseCostRate: 0.5, rentRates: RENT_RATES,
+    minWinMoney: 30000, maxWinMoney: 999999999,
   };
+  // 服务端未下发时的兜底胜利条件选项
+  const DEFAULT_WIN_CONDITIONS = [
+    { amount: 0, label: '标准模式', desc: '淘汰对手，或 200 回合后按总资产结算' },
+    { amount: 50000, label: '¥50,000', desc: '率先达到 5 万资金即获胜' },
+    { amount: 100000, label: '¥100,000', desc: '率先达到 10 万资金即获胜' },
+    { amount: 300000, label: '¥300,000', desc: '率先达到 30 万资金即获胜' },
+    { amount: 500000, label: '¥500,000', desc: '率先达到 50 万资金即获胜' },
+    { amount: 1000000, label: '¥1,000,000', desc: '率先达到 100 万资金即获胜' },
+  ];
   function rules() {
     return (state && state.config && state.config.rules) || DEFAULT_RULES;
+  }
+  // 当前胜利条件文案
+  function winRuleText() {
+    const target = (state && Number(state.winMoney)) || 0;
+    if (target > 0) return `资金率先达到 ${money(target)} 即获胜`;
+    return `标准模式（淘汰对手或 ${rules().maxTurns} 回合后按总资产结算）`;
   }
   function ownerOf(idx) {
     const st = state.tileState[idx];
@@ -503,13 +519,17 @@
     if (!state) { el.innerHTML = ''; return; }
     if (state.phase === 'lobby') {
       const mapName = (state.map && state.map.name) || '';
-      el.innerHTML = `<span class="turn-chip">🗺️ ${esc(mapName)} · ${state.players.length} 名玩家</span>`;
+      const goal = Number(state.winMoney) > 0 ? ` · 🏆 目标 ${money(state.winMoney)}` : '';
+      el.innerHTML = `<span class="turn-chip">🗺️ ${esc(mapName)} · ${state.players.length} 名玩家${goal}</span>`;
       return;
     }
     const cur = currentPlayer();
     const labels = { roll: '掷骰阶段', decision: '购买决策', end: '行动阶段', over: '游戏结束' };
+    const goalChip = Number(state.winMoney) > 0
+      ? `<span class="turn-chip turn-chip--goal">🏆 目标 ${money(state.winMoney)}</span>` : '';
     el.innerHTML =
       `<span class="turn-chip">第 <b>${state.turn}</b> 回合</span>` +
+      goalChip +
       (cur ? `<span class="turn-chip">${avatarHtml(cur, 'avatar')}${esc(cur.name)}</span>` : '') +
       `<span class="turn-badge ${state.phase === 'over' ? '' : 'live'}">${labels[state.phase] || ''}</span>`;
   }
@@ -558,7 +578,9 @@
       <div class="status-line ${cls}">${status}</div>
       <div class="main-actions">${actions}</div>
       ${quick}
-      <div class="center-sub">经过起点领取工资 · 集齐同色区租金翻倍</div>
+      <div class="center-sub">${Number(state.winMoney) > 0
+        ? `经过起点领取工资 · 率先拥有 ${money(state.winMoney)} 资金即获胜`
+        : '经过起点领取工资 · 集齐同色区租金翻倍'}</div>
     `;
   }
 
@@ -704,11 +726,42 @@
         </div>
         ${state.mapId === m.id ? '<div class="map-card__check">✓</div>' : ''}
       </div>`).join('');
+    const R = rules();
+    const winConditions = (state.config && state.config.winConditions) || DEFAULT_WIN_CONDITIONS;
+    const winMoney = Number(state.winMoney) || 0;
+    const isPreset = winConditions.some((w) => w.amount === winMoney);
+    const customWinCard = (winMoney > 0 && !isPreset)
+      ? `<div class="win-card selected readonly">
+          <div class="win-card__icon">🏆</div>
+          <div class="win-card__body">
+            <div class="win-card__name">${money(winMoney)}</div>
+            <div class="win-card__desc">自定义目标：资金率先达到 ${money(winMoney)} 即获胜</div>
+          </div>
+          <div class="win-card__check">✓</div>
+        </div>`
+      : '';
+    const winCards = winConditions.map((w) => `
+      <div class="win-card ${winMoney === w.amount ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
+           ${isHost ? `data-action="selectWin" data-amount="${w.amount}"` : ''}>
+        <div class="win-card__icon">${w.amount === 0 ? '🏁' : '🏆'}</div>
+        <div class="win-card__body">
+          <div class="win-card__name">${esc(w.label)}</div>
+          <div class="win-card__desc">${esc(w.desc)}</div>
+        </div>
+        ${winMoney === w.amount ? '<div class="win-card__check">✓</div>' : ''}
+      </div>`).join('') + customWinCard;
     layer.innerHTML = `<div class="lobby">
       <h1>🏠 游戏大厅</h1>
       <div class="subtitle">等待玩家加入，房主点击开始</div>
       <div class="field-label">${isHost ? '选择地图（点击切换）' : '本次地图：' + esc((state.map && state.map.name) || '')}</div>
       <div class="map-grid">${mapCards}</div>
+      <div class="field-label" style="margin-top:14px">${isHost ? '胜利条件（点击选择）' : '本局胜利条件：' + esc(winRuleText())}</div>
+      <div class="win-grid">${winCards}</div>
+      ${isHost ? `<div class="win-custom">
+        <input id="winCustomInput" class="win-custom__input" type="number" inputmode="numeric" min="${R.minWinMoney}" step="10000"
+               placeholder="自定义目标资金（≥ ${money(R.minWinMoney)}）" value="${winMoney > 0 && !isPreset ? winMoney : ''}">
+        <button type="button" class="btn btn-sm btn-gold" data-action="setWinCustom">应用</button>
+      </div>` : ''}
       <div class="field-label" style="margin-top:14px">房间玩家</div>
       <div class="room-players">
         ${state.players.map((p, i) => `<div class="room-player">
@@ -787,11 +840,16 @@
     if (ui.modal && ui.modal.kind === 'win') {
       const winner = state.players.find((p) => p.id === ui.modal.playerId);
       const isHost = state.players.length && state.players[0].id === myId;
+      const reasonText = ui.modal.reason === 'money'
+        ? `资金率先达到 ${money(ui.modal.amount || state.winMoney)}，直接获胜！`
+        : ui.modal.reason === 'turns'
+          ? '回合上限到达，按总资产结算。'
+          : '其他玩家全部破产，坚持到最后！';
       layer.classList.remove('hidden');
       layer.innerHTML = `<div class="modal">
         <div class="modal__icon">🏆</div>
         <h2>${winner ? esc(winner.name) + ' 获胜！' : '游戏结束'}</h2>
-        <p>${ui.modal.reason === 'turns' ? '回合上限到达，按总资产结算。' : '其他玩家全部破产，坚持到最后！'}<br>恭喜通关 🎉</p>
+        <p>${reasonText}<br>恭喜通关 🎉</p>
         <div class="modal__actions">
           ${isHost ? '<button class="btn btn-gold" data-action="askReset">再来一局</button>' : ''}
           <button class="btn btn-ghost" data-action="closeModal">查看棋盘</button>
@@ -989,7 +1047,12 @@
           toast('🎲 游戏开始！');
           break;
         case 'win':
-          queueModal({ kind: 'win', playerId: e.playerId, reason: e.reason });
+          queueModal({ kind: 'win', playerId: e.playerId, reason: e.reason, amount: e.amount });
+          break;
+        case 'winRule':
+          toast(e.winMoney > 0
+            ? `🏆 胜利条件：资金率先达到 ${money(e.winMoney)} 即获胜`
+            : '🏁 胜利条件：标准模式');
           break;
         default:
           break;
@@ -1019,6 +1082,25 @@
       case 'selectMap':
         act('setMap', target.dataset.map);
         break;
+      case 'selectWin':
+        act('setWinMoney', Number(target.dataset.amount));
+        break;
+      case 'setWinCustom': {
+        const input = $('#winCustomInput');
+        const R = rules();
+        const raw = input ? input.value.trim() : '';
+        const val = Math.floor(Number(raw));
+        if (!raw || !Number.isFinite(val) || val < R.minWinMoney) {
+          toast(`自定义目标资金不能低于 ${money(R.minWinMoney)}`, true);
+          return;
+        }
+        if (val > R.maxWinMoney) {
+          toast(`自定义目标资金不能超过 ${money(R.maxWinMoney)}`, true);
+          return;
+        }
+        act('setWinMoney', val);
+        break;
+      }
       case 'start':
         act('startGame');
         break;

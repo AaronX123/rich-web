@@ -8,6 +8,18 @@ const START_SALARY = 3000;   // 经过起点工资
 const MAX_TURNS = 200;       // 回合上限（到达后按总资产决胜）
 const MAX_HOUSE = 5;         // 地产最高等级
 const HOUSE_COST_RATE = 0.5; // 每级建造费用 = 地价 * 该系数
+const MIN_WIN_MONEY = 30000; // 自定义资金胜利目标的下限（需高于最高初始资金 28000）
+const MAX_WIN_MONEY = 999999999;
+
+// 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
+const WIN_CONDITIONS = [
+  { amount: 0,       label: '标准模式', desc: `淘汰对手，或 ${MAX_TURNS} 回合后按总资产结算` },
+  { amount: 50000,   label: '¥50,000',  desc: '率先达到 5 万资金即获胜' },
+  { amount: 100000,  label: '¥100,000', desc: '率先达到 10 万资金即获胜' },
+  { amount: 300000,  label: '¥300,000', desc: '率先达到 30 万资金即获胜' },
+  { amount: 500000,  label: '¥500,000', desc: '率先达到 50 万资金即获胜' },
+  { amount: 1000000, label: '¥1,000,000', desc: '率先达到 100 万资金即获胜' },
+];
 // 各级租金倍率：空地 / 1~5 级建筑
 const RENT_RATES = [0.1, 0.5, 1.0, 1.5, 2.0, 3.0];
 
@@ -242,6 +254,7 @@ const CLIENT_CONFIG = {
   characters: CHARACTERS.map(({ id, name, emoji, color, desc, avatar }) => ({ id, name, emoji, color, desc, avatar })),
   items: ITEMS.map(({ id, name, icon, cost, target, desc }) => ({ id, name, icon, cost, target, desc })),
   maps: MAP_LIST,
+  winConditions: WIN_CONDITIONS,
   rules: {
     startSalary: START_SALARY,
     startMoney: START_MONEY,
@@ -250,11 +263,14 @@ const CLIENT_CONFIG = {
     maxHouse: MAX_HOUSE,
     houseCostRate: HOUSE_COST_RATE,
     rentRates: RENT_RATES,
+    minWinMoney: MIN_WIN_MONEY,
+    maxWinMoney: MAX_WIN_MONEY,
   },
 };
 
 module.exports = {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
+  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 };

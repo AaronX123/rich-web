@@ -3,6 +3,7 @@
 
 const {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
+  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 } = require('./config');
@@ -23,6 +24,7 @@ class Game {
     return {
       phase: 'lobby',            // lobby | roll | decision | end | over
       mapId: DEFAULT_MAP,        // 当前地图（大厅内房主可切换）
+      winMoney: 0,               // 胜利条件：资金率先达到该数值即获胜；0 = 标准模式（大厅内房主可设置）
       players: [],
       tileState: getMap(DEFAULT_MAP).tiles.map(() => ({ ownerId: null, level: 0, blockade: null })),
       currentIndex: 0,
@@ -109,6 +111,30 @@ class Game {
     this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
     this.log(`房主将地图切换为「${getMap(mapId).name}」`, 'system');
     this.emitEvent('mapChange', { mapId });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // 大厅内由房主设置胜利条件：0 = 标准模式；或资金率先达到指定金额即获胜
+  setWinMoney(amount, hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏开始后不能修改胜利条件' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以设置胜利条件' };
+    const raw = amount === null || amount === undefined || amount === '' ? 0 : Number(amount);
+    const value = Math.floor(raw);
+    if (!Number.isFinite(raw) || raw !== value) return { ok: false, msg: '金额格式不正确' };
+    if (value !== 0 && (value < MIN_WIN_MONEY || value > MAX_WIN_MONEY)) {
+      return { ok: false, msg: `目标资金需在 ¥${fmt(MIN_WIN_MONEY)} ~ ¥${fmt(MAX_WIN_MONEY)} 之间` };
+    }
+    if (this.state.winMoney === value) return { ok: true };
+
+    this.state.winMoney = value;
+    this.log(
+      value > 0
+        ? `房主设置胜利条件：资金率先达到 ¥${fmt(value)} 即获胜`
+        : '房主设置胜利条件：标准模式（淘汰对手或回合上限结算）',
+      'system',
+    );
+    this.emitEvent('winRule', { winMoney: value });
     this.broadcast();
     return { ok: true };
   }
@@ -206,15 +232,33 @@ class Game {
     if (player && !player.bankrupt && player.money < 0) this.declareBankrupt(player);
   }
 
+  finishWin(winnerId, reason, logText) {
+    this.state.phase = 'over';
+    this.state.winner = winnerId;
+    this.state.pending = null;
+    if (logText) this.log(logText, 'win');
+    this.emitEvent('win', { playerId: winnerId, reason, amount: this.state.winMoney });
+  }
+
   checkWin() {
     if (this.state.phase === 'over' || this.state.phase === 'lobby') return;
     const alive = this.activePlayers();
+    if (!alive.length) return;
     if (alive.length === 1) {
-      this.state.phase = 'over';
-      this.state.winner = alive[0].id;
-      this.state.pending = null;
-      this.log(`🏆 ${alive[0].name} 成为最终赢家！`, 'win');
-      this.emitEvent('win', { playerId: alive[0].id, reason: 'last' });
+      const last = alive[0];
+      this.finishWin(last.id, 'last', `🏆 ${last.name} 成为最终赢家！`);
+      return;
+    }
+    // 资金胜利：任意玩家资金率先达到目标金额即获胜（多人同时达标时取资金最高者）
+    const target = this.state.winMoney;
+    if (target > 0) {
+      const reached = alive.filter((p) => p.money >= target);
+      if (reached.length) {
+        const winner = reached.sort((a, b) =>
+          (b.money - a.money) || (this.netWorth(b) - this.netWorth(a))
+        )[0];
+        this.finishWin(winner.id, 'money', `🏆 ${winner.name} 资金率先达到 ¥${fmt(target)}，赢得胜利！`);
+      }
     }
   }
 
@@ -310,8 +354,12 @@ class Game {
     this.emitEvent('roll', { playerId: p.id, dice: [d1, d2], path, passed, salary, to: newPos });
     this.log(`${p.name} 掷出 ${d1} + ${d2}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
-    this.resolveLanding(p, 0);
-    if (this.state.phase === 'roll') this.state.phase = 'end';
+    // 先判断工资是否让玩家达标；已分出胜负则不再结算落地格
+    this.checkWin();
+    if (this.state.phase !== 'over') {
+      this.resolveLanding(p, 0);
+      if (this.state.phase === 'roll') this.state.phase = 'end';
+    }
     this.broadcast();
     return { ok: true };
   }
@@ -414,6 +462,8 @@ class Game {
       default:
         break;
     }
+    // 落地结算后检查胜负：租金/抽奖等收入可能让某位玩家达到资金目标，破产也可能只剩一人
+    this.checkWin();
   }
 
   // ---------- 命运 / 事件 ----------
@@ -703,10 +753,21 @@ class Game {
   resetGame(hostId) {
     if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以重开游戏' };
     const players = this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }));
+    // 保留大厅设置（地图、胜利条件），方便「再来一局」
+    const keepMapId = this.state.mapId;
+    const keepWinMoney = this.state.winMoney;
     this.hostId = null;
     this.state = this.freshState();
+    if (MAPS[keepMapId]) {
+      this.state.mapId = keepMapId;
+      this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
+    }
+    this.state.winMoney = keepWinMoney;
     players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
     this.log('房间已重置，可以再次开始游戏。', 'system');
+    if (keepWinMoney > 0) {
+      this.log(`本局胜利条件：资金率先达到 ¥${fmt(keepWinMoney)} 即获胜`, 'system');
+    }
     this.broadcast();
     return { ok: true };
   }

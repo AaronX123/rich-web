@@ -47,6 +47,7 @@ input { font-family: inherit; }
   background: #fff; border: 2px solid var(--line); font-size: 14px; font-weight: 700;
 }
 .turn-chip .avatar { font-size: 18px; }
+.turn-chip--goal { background: #fef5e7; border-color: #e6c47a; color: #b9770e; }
 .turn-badge { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eee; color: #666; }
 .turn-badge.live { background: #fff3cd; color: #9a6b00; }
 .conn { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #eafaf1; color: #1e8449; white-space: nowrap; }
@@ -321,6 +322,32 @@ input { font-family: inherit; }
   color: var(--accent2); font-weight: 900; font-size: 16px;
 }
 @media (max-width: 560px) { .map-grid { grid-template-columns: 1fr; } }
+
+/* ---------- 大厅胜利条件选择 ---------- */
+.win-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.win-card {
+  display: flex; align-items: center; gap: 8px;
+  border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px;
+  background: #fffefa; position: relative;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.win-card:not(.readonly) { cursor: pointer; }
+.win-card:not(.readonly):hover { transform: translateY(-2px); border-color: #e6c47a; }
+.win-card.selected { border-color: var(--accent2); background: #fef5e7; }
+.win-card.readonly { opacity: .92; }
+.win-card__icon { font-size: 22px; flex: none; }
+.win-card__body { min-width: 0; flex: 1; }
+.win-card__name { font-weight: 900; font-size: 13px; }
+.win-card__desc { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.win-card__check { position: absolute; top: 4px; right: 6px; color: var(--accent2); font-weight: 900; font-size: 14px; }
+.win-custom { display: flex; gap: 8px; margin-top: 8px; }
+.win-custom__input {
+  flex: 1; min-width: 0; border: 2px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; font-size: 13px; background: #fffefa; color: inherit;
+}
+.win-custom__input:focus { outline: none; border-color: var(--accent2); }
+.win-custom .btn { white-space: nowrap; }
+@media (max-width: 560px) { .win-grid { grid-template-columns: 1fr 1fr; } }
 
 /* ---------- Toast ---------- */
 .toast-box { position: fixed; top: 76px; right: 20px; z-index: 90; display: grid; gap: 8px; }
