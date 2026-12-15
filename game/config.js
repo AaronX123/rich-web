@@ -235,6 +235,15 @@ const CLIENT_CONFIG = {
   characters: CHARACTERS.map(({ id, name, emoji, color, desc, avatar }) => ({ id, name, emoji, color, desc, avatar })),
   items: ITEMS.map(({ id, name, icon, cost, target, desc }) => ({ id, name, icon, cost, target, desc })),
   maps: MAP_LIST,
+  rules: {
+    startSalary: START_SALARY,
+    startMoney: START_MONEY,
+    startTickets: START_TICKETS,
+    maxTurns: MAX_TURNS,
+    maxHouse: MAX_HOUSE,
+    houseCostRate: HOUSE_COST_RATE,
+    rentRates: RENT_RATES,
+  },
 };
 
 module.exports = {

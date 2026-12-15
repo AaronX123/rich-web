@@ -25,6 +25,7 @@
     animPending: 0,
     deferredModals: [],
     panels: { shop: false, bag: false, build: false },
+    tileInfo: null,
   };
 
   // ---------- 通用 ----------
@@ -99,11 +100,257 @@
     });
   }
 
+  // ---------- 地块详情（点击地块，查看进入后的影响） ----------
+  const RENT_RATES = [0.1, 0.5, 1.0, 1.5, 2.0, 3.0];
+  const DEFAULT_RULES = {
+    startSalary: 3000, startMoney: 20000, startTickets: 30, maxTurns: 200,
+    maxHouse: 5, houseCostRate: 0.5, rentRates: RENT_RATES,
+  };
+  function rules() {
+    return (state && state.config && state.config.rules) || DEFAULT_RULES;
+  }
+  function ownerOf(idx) {
+    const st = state.tileState[idx];
+    if (!st || !st.ownerId) return null;
+    return state.players.find((p) => p.id === st.ownerId) || null;
+  }
+  function groupIndexes(tile) {
+    return state.tiles.filter((t) => t.type === 'property' && t.group === tile.group).map((t) => t.index);
+  }
+  function fullGroupOwned(tile, ownerId) {
+    if (!ownerId) return false;
+    const ids = groupIndexes(tile);
+    return ids.length > 0 && ids.every((i) => state.tileState[i] && state.tileState[i].ownerId === ownerId);
+  }
+  // 与服务端 calcRent 保持一致：基础租金 → 同色区齐全 ×2 → 沙隆巴斯技能 ×1.3
+  function calcRentAt(tile, level, owner) {
+    const rates = rules().rentRates || RENT_RATES;
+    let rent = Math.round(tile.price * rates[level]);
+    if (owner && fullGroupOwned(tile, owner.id)) rent *= 2;
+    if (owner && owner.skill === 'rentBoost') rent = Math.round(rent * 1.3);
+    return rent;
+  }
+  function tileTypeLabel(type) {
+    return ({
+      start: '起点', fate: '命运', news: '新闻事件', shop: '商店',
+      jail: '监狱', hospital: '医院', tax: '税金', lottery: '抽奖', free: '休息',
+    })[type] || '特殊地块';
+  }
+  function specialTileInfo(t) {
+    const R = rules();
+    const rows = [];
+    let desc = '';
+    switch (t.type) {
+      case 'start':
+        desc = '经过或停留在起点时领取工资，补充资金。';
+        rows.push(['基础工资', money(R.startSalary)]);
+        rows.push(['阿土伯', '额外 +¥1,500']);
+        break;
+      case 'fate':
+        desc = '抽一张命运卡，效果随机：可能获得奖金、被罚款、被传送、入狱或住院等。';
+        break;
+      case 'news':
+        desc = '触发一条新闻事件，效果可能影响所有玩家（如股市涨跌、节日福利、世界杯竞猜等）。';
+        break;
+      case 'shop':
+        desc = '可使用点券购买道具卡：飞弹、乌龟、恶魔、天使、路障。';
+        break;
+      case 'jail':
+        desc = '被关进监狱，暂停若干回合行动。';
+        rows.push(['普通角色', '暂停 3 回合']);
+        rows.push(['金贝贝', '暂停 2 回合']);
+        break;
+      case 'hospital':
+        desc = '受伤住院，暂停若干回合行动。';
+        rows.push(['普通角色', '住院 2 回合']);
+        rows.push(['金贝贝', '住院 1 回合']);
+        break;
+      case 'tax':
+        desc = '停留在此格需要向银行缴纳税金。';
+        rows.push(['需缴税金', money(t.amount)]);
+        break;
+      case 'lottery':
+        desc = '抽中大奖，直接获得现金与点券。';
+        rows.push(['奖金', money(1000)]);
+        rows.push(['点券', '+20']);
+        break;
+      case 'free':
+        desc = '稍作休息，没有任何影响。';
+        break;
+      default:
+        desc = '特殊地块。';
+    }
+    return { desc, rows };
+  }
+  function tileInfoContent(idx) {
+    const t = tileAt(idx);
+    if (!t) return '';
+    const st = state.tileState[idx] || { ownerId: null, level: 0, blockade: null };
+    const me = myPlayer();
+    const R = rules();
+    const isProp = t.type === 'property';
+    const head =
+      `<button class="tile-info__close" data-action="closeTileInfo" title="关闭" aria-label="关闭">×</button>` +
+      `<div class="tile-info__head">` +
+        `<div class="tile-info__icon">${t.icon || '🏠'}</div>` +
+        `<div class="tile-info__heading">` +
+          `<div class="tile-info__title">${esc(t.name)}</div>` +
+          `<div class="tile-info__sub">${isProp
+            ? `<span class="tile-info__chip" style="background:${t.color || '#999'}">${esc(t.groupName || '地产')}</span>`
+            : `<span class="tile-info__chip tile-info__chip--special">${esc(tileTypeLabel(t.type))}</span>`}</div>` +
+        `</div>` +
+      `</div>`;
+
+    let body = '';
+    if (isProp) {
+      const owner = ownerOf(idx);
+      const level = st.level || 0;
+      const full = owner ? fullGroupOwned(t, owner.id) : false;
+      const buildCost = Math.round(t.price * R.houseCostRate);
+      const baseRates = R.rentRates || RENT_RATES;
+      const ownerLine = owner
+        ? `<div class="tile-info__owner"><span class="tile-info__dot" style="background:${owner.color}"></span>` +
+          `属于 <b style="color:${owner.color}">${esc(owner.name)}</b>${owner.id === myId ? '（你）' : ''} · 等级 <b>${level}</b> / ${R.maxHouse}` +
+          `${full ? ' · <span class="tile-info__tag">同色区齐全</span>' : ''}</div>`
+        : `<div class="tile-info__owner tile-info__owner--none">目前无主 · 可以购买</div>`;
+
+      let rentHtml = '';
+      if (owner) {
+        const cur = calcRentAt(t, level, owner);
+        const breakdown = [`${level === 0 ? '空地' : level + ' 级'}基础 ${money(Math.round(t.price * baseRates[level]))}`];
+        if (full) breakdown.push('同色区齐全 ×2');
+        if (owner.skill === 'rentBoost') breakdown.push(`${owner.name}技能 ×1.3`);
+        rentHtml =
+          `<div class="tile-info__rent">` +
+            `<div class="tile-info__rent-top"><span>当前过路费</span><b class="amt">${money(cur)}</b></div>` +
+            `<div class="tile-info__breakdown">${esc(breakdown.join(' → '))}</div>` +
+            `<div class="tile-info__hint">${owner.id === myId ? '其他玩家进入时支付给你；自己回到此处免付' : '其他玩家进入时需支付给地主'}</div>` +
+          `</div>`;
+      } else {
+        rentHtml =
+          `<div class="tile-info__rent tile-info__rent--none">` +
+            `<div class="tile-info__rent-top"><span>当前过路费</span><b>暂无</b></div>` +
+            `<div class="tile-info__hint">尚未售出；买下后其他玩家进入即需支付过路费</div>` +
+          `</div>`;
+      }
+
+      const kv = [];
+      if (!owner && me && me.skill === 'landDiscount') {
+        kv.push(['你的购买价（8 折）', money(Math.round(t.price * 0.8))]);
+      }
+      kv.push(['地价', money(t.price)]);
+      kv.push(['建造费 / 级', money(buildCost)]);
+
+      const maxLevel = R.maxHouse;
+      const rateCells = [];
+      for (let lv = 0; lv <= maxLevel; lv++) {
+        const val = calcRentAt(t, lv, owner);
+        rateCells.push(
+          `<div class="tile-info__rate${owner && lv === level ? ' is-current' : ''}">` +
+            `<span>${lv === 0 ? '空地' : lv + '级'}</span><b>${money(val)}</b></div>`
+        );
+      }
+
+      const blockadeHtml = st.blockade
+        ? (() => {
+            const bo = state.players.find((p) => p.id === st.blockade.ownerId);
+            return `<div class="tile-info__blockade">🛑 ${bo ? `<b style="color:${bo.color}">${esc(bo.name)}</b> 的` : ''}` +
+              `路障：经过者赔付 <b>${money(st.blockade.amount)}</b>（触发后消失）</div>`;
+          })()
+        : '';
+
+      body =
+        ownerLine +
+        blockadeHtml +
+        rentHtml +
+        `<div class="tile-info__kv">${kv.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div>` +
+        `<div class="tile-info__rates-title">过路费一览${owner ? '' : '（购入后、无加成时）'}</div>` +
+        `<div class="tile-info__rates">${rateCells.join('')}</div>` +
+        `<div class="tile-info__hint">收集同色区全部 ${groupIndexes(t).length} 块地后可建造，最高 ${maxLevel} 级。</div>`;
+    } else {
+      const info = specialTileInfo(t);
+      const blockadeHtml = st.blockade
+        ? (() => {
+            const bo = state.players.find((p) => p.id === st.blockade.ownerId);
+            return `<div class="tile-info__blockade">🛑 ${bo ? `<b style="color:${bo.color}">${esc(bo.name)}</b> 的` : ''}` +
+              `路障：经过者赔付 <b>${money(st.blockade.amount)}</b>（触发后消失）</div>`;
+          })()
+        : '';
+      body =
+        `<p class="tile-info__desc">${esc(info.desc)}</p>` +
+        blockadeHtml +
+        (info.rows.length
+          ? `<div class="tile-info__kv">${info.rows.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div>`
+          : '');
+    }
+    return head + body;
+  }
+  function positionTileInfo() {
+    const info = ui.tileInfo;
+    const card = $('#tileInfoCard');
+    if (!info || !card) return;
+    if (window.innerWidth <= 640) {
+      card.style.left = '';
+      card.style.top = '';
+      return;
+    }
+    const tile = document.querySelector(`#board .tile[data-index="${info.index}"]`);
+    if (!tile) return;
+    const r = tile.getBoundingClientRect();
+    const cw = card.offsetWidth || 300;
+    const ch = card.offsetHeight || 260;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = r.left + r.width / 2 - cw / 2;
+    left = Math.max(8, Math.min(vw - cw - 8, left));
+    let top = r.bottom + 10;
+    if (top + ch > vh - 8) top = r.top - ch - 10;
+    if (top < 8) top = Math.max(8, Math.min(vh - ch - 8, r.top + r.height / 2 - ch / 2));
+    card.style.left = left + 'px';
+    card.style.top = top + 'px';
+  }
+  function renderTileInfo() {
+    const info = ui.tileInfo;
+    const layer = $('#tileInfoLayer');
+    if (!layer) return;
+    if (!info || !state || !tileAt(info.index)) {
+      layer.innerHTML = '';
+      return;
+    }
+    const existing = layer.querySelector('#tileInfoCard');
+    if (existing) {
+      existing.innerHTML = tileInfoContent(info.index);
+    } else {
+      layer.innerHTML = `<div class="tile-info" id="tileInfoCard" role="dialog" aria-label="地块详情">${tileInfoContent(info.index)}</div>`;
+    }
+    positionTileInfo();
+  }
+  function openTileInfo(index) {
+    if (!state) return;
+    ui.tileInfo = { index, mapId: state.mapId };
+    renderTileInfo();
+  }
+  function closeTileInfo() {
+    if (!ui.tileInfo) return;
+    ui.tileInfo = null;
+    const layer = $('#tileInfoLayer');
+    if (layer) layer.innerHTML = '';
+  }
+  function refreshTileInfo() {
+    if (!ui.tileInfo) return;
+    if (!state || state.phase === 'lobby' || ui.tileInfo.mapId !== state.mapId) {
+      closeTileInfo();
+      return;
+    }
+    renderTileInfo();
+  }
+
   // ---------- 棋盘 ----------
   function ensureBoard() {
     const board = $('#board');
     const mapId = state.mapId || 'world';
     if (board.dataset.mapId === mapId && board.querySelector('.tile')) return;
+    if (board.dataset.mapId && board.dataset.mapId !== mapId) closeTileInfo();
     // 地图切换：清除旧格子后按新地图重建
     board.querySelectorAll('.tile').forEach((el) => el.remove());
     board.dataset.mapId = mapId;
@@ -111,6 +358,8 @@
       const d = document.createElement('div');
       d.className = 'tile tile--' + t.type + (t.type === 'property' ? '' : ' tile--special');
       d.dataset.index = t.index;
+      d.dataset.action = 'inspectTile';
+      d.title = '点击查看地块详情';
       d.style.gridColumn = String(t.x + 1);
       d.style.gridRow = String(t.y + 1);
       d.innerHTML =
@@ -605,6 +854,7 @@
     renderLog();
     renderLobby();
     renderModal();
+    refreshTileInfo();
   }
 
   // ---------- 特效处理 ----------
@@ -783,6 +1033,15 @@
       case 'closeNotice':
         dismissNotice(target.closest('.float-notice'));
         break;
+      case 'inspectTile': {
+        const idx = Number(target.dataset.index);
+        if (ui.tileInfo && ui.tileInfo.index === idx) closeTileInfo();
+        else openTileInfo(idx);
+        break;
+      }
+      case 'closeTileInfo':
+        closeTileInfo();
+        break;
       case 'toggleSound':
         soundEnabled = !soundEnabled;
         target.textContent = soundEnabled ? '🔊' : '🔇';
@@ -825,6 +1084,19 @@
       default:
         break;
     }
+  });
+
+  // 点击地块详情外部区域或按 Esc 关闭
+  document.addEventListener('click', (ev) => {
+    if (!ui.tileInfo) return;
+    if (ev.target.closest('#tileInfoCard') || ev.target.closest('[data-action="inspectTile"]')) return;
+    closeTileInfo();
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && ui.tileInfo) closeTileInfo();
+  });
+  window.addEventListener('resize', () => {
+    if (ui.tileInfo) positionTileInfo();
   });
 
   $('#chatForm').addEventListener('submit', (ev) => {
