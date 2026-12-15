@@ -240,6 +240,9 @@
       }
       kv.push(['地价', money(t.price)]);
       kv.push(['建造费 / 级', money(buildCost)]);
+      if (me && me.skill === 'buildDiscount') {
+        kv.push(['你的建造费（8 折）', money(Math.round(buildCost * 0.8))]);
+      }
 
       const maxLevel = R.maxHouse;
       const rateCells = [];
@@ -562,12 +565,14 @@
   // ---------- 渲染：操作面板 ----------
   function itemCardHtml(item, mode, extra) {
     if (mode === 'shop') {
+      const me = myPlayer();
+      const cost = Math.round(item.cost * (me && me.skill === 'itemDiscount' ? 0.8 : 1));
       return `<div class="item-card">
         <div class="item-card__icon">${item.icon}</div>
         <div class="item-card__body">
           <div class="item-card__name">${esc(item.name)}</div>
           <div class="item-card__desc">${esc(item.desc)}</div>
-          <div class="item-card__cost">${item.cost} 点券</div>
+          <div class="item-card__cost">${cost} 点券${cost !== item.cost ? ' · 8 折' : ''}</div>
         </div>
         <button class="btn btn-sm btn-gold" data-action="buyItem" data-item="${item.id}">购买</button>
       </div>`;
@@ -891,6 +896,11 @@
           } else if (p && fx && fx.type === 'payAll') {
             showNotice('🍽️', `<b style="color:${p.color}">${esc(p.name)}</b> 请客，向其他玩家每人支付 <b class="amt">${money(fx.value)}</b>`, 'fate');
           }
+          break;
+        }
+        case 'taxFree': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (p) showNotice('👸', `<b style="color:${p.color}">${esc(p.name)}</b> 凭公主身份免缴税金 <b class="amt">${money(e.amount)}</b>`, 'gain');
           break;
         }
         case 'pay': {

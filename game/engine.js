@@ -291,7 +291,8 @@ class Game {
 
     const d1 = randInt(6) + 1;
     const d2 = randInt(6) + 1;
-    const steps = d1 + d2;
+    const bonus = p.skill === 'sprint' ? 1 : 0; // 小丹尼：每次掷骰额外前进 1 格
+    const steps = d1 + d2 + bonus;
     const old = p.position;
     const newPos = (old + steps) % this.n();
     const passed = old + steps >= this.n();
@@ -307,7 +308,7 @@ class Game {
 
     p.position = newPos;
     this.emitEvent('roll', { playerId: p.id, dice: [d1, d2], path, passed, salary, to: newPos });
-    this.log(`${p.name} 掷出 ${d1} + ${d2} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
+    this.log(`${p.name} 掷出 ${d1} + ${d2}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
     this.resolveLanding(p, 0);
     if (this.state.phase === 'roll') this.state.phase = 'end';
@@ -382,18 +383,30 @@ class Game {
         this.emitEvent('status', { playerId: player.id, label: '医院', turns });
         break;
       }
-      case 'tax':
+      case 'tax': {
+        // 莎拉公主：停在税金格免缴税金
+        if (player.skill === 'taxFree') {
+          this.log(`${player.name} 凭公主身份免缴税金`, 'system');
+          this.emitEvent('taxFree', { playerId: player.id, amount: tile.amount });
+          break;
+        }
         player.money -= tile.amount;
         this.log(`${player.name} 缴纳税金 ¥${fmt(tile.amount)}`, 'danger');
         this.emitEvent('pay', { fromId: player.id, toId: null, amount: tile.amount, reason: '税金', tileIndex: idx });
         this.checkBankrupt(player);
         break;
-      case 'lottery':
-        player.tickets += 20;
-        player.money += 1000;
-        this.log(`${player.name} 抽中大奖：¥1000 和 20 点券！`, 'money');
-        this.emitEvent('prize', { playerId: player.id, money: 1000, tickets: 20 });
+      }
+      case 'lottery': {
+        // 宫本宝藏：抽奖奖励翻倍
+        const mult = player.skill === 'lotteryBoost' ? 2 : 1;
+        const prizeMoney = 1000 * mult;
+        const prizeTickets = 20 * mult;
+        player.tickets += prizeTickets;
+        player.money += prizeMoney;
+        this.log(`${player.name} 抽中大奖：¥${fmt(prizeMoney)} 和 ${prizeTickets} 点券！`, 'money');
+        this.emitEvent('prize', { playerId: player.id, money: prizeMoney, tickets: prizeTickets });
         break;
+      }
       case 'start':
       case 'free':
         this.log(`${player.name} 在「${tile.name}」稍作休息`, 'system');
@@ -568,7 +581,9 @@ class Game {
     if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
     if (!this.ownsFullGroup(player, tile.group)) return { ok: false, msg: '需要先集齐同色区的全部土地' };
 
-    const cost = Math.round(tile.price * HOUSE_COST_RATE);
+    // 约翰乔：建造费用 8 折
+    const baseCost = Math.round(tile.price * HOUSE_COST_RATE);
+    const cost = Math.round(baseCost * (player.skill === 'buildDiscount' ? 0.8 : 1));
     if (player.money < cost) return { ok: false, msg: '资金不足' };
     player.money -= cost;
     st.level += 1;
@@ -587,11 +602,13 @@ class Game {
     }
     const item = ITEMS.find((i) => i.id === itemId);
     if (!item) return { ok: false, msg: '道具不存在' };
-    if (player.tickets < item.cost) return { ok: false, msg: '点券不足' };
+    // 糖糖：商店道具 8 折
+    const cost = Math.round(item.cost * (player.skill === 'itemDiscount' ? 0.8 : 1));
+    if (player.tickets < cost) return { ok: false, msg: '点券不足' };
 
-    player.tickets -= item.cost;
+    player.tickets -= cost;
     player.items.push(item.id);
-    this.log(`${player.name} 花费 ${item.cost} 点券购买「${item.name}」`, 'item');
+    this.log(`${player.name} 花费 ${cost} 点券购买「${item.name}」`, 'item');
     this.emitEvent('itemBuy', { playerId: player.id, itemId });
     this.broadcast();
     return { ok: true };
@@ -648,10 +665,13 @@ class Game {
         player.statusLabel = '';
         this.log(`${player.name} 受到天使庇佑，获得 ¥1000 并解除异常状态`, 'money');
         break;
-      case 'roadblock':
-        this.state.tileState[player.position].blockade = { ownerId: player.id, amount: 600 };
-        this.log(`${player.name} 在「${this.tiles()[player.position].name}」设置了路障`, 'item');
+      case 'roadblock': {
+        // 乌咪：路障赔付金额 +50%
+        const amount = Math.round(600 * (player.skill === 'blockadeBoost' ? 1.5 : 1));
+        this.state.tileState[player.position].blockade = { ownerId: player.id, amount };
+        this.log(`${player.name} 在「${this.tiles()[player.position].name}」设置了路障（赔付 ¥${fmt(amount)}）`, 'item');
         break;
+      }
       default:
         break;
     }

@@ -12,14 +12,21 @@ const HOUSE_COST_RATE = 0.5; // 每级建造费用 = 地价 * 该系数
 const RENT_RATES = [0.1, 0.5, 1.0, 1.5, 2.0, 3.0];
 
 // ---------- 角色 ----------
-// avatar 为从大富翁4素材抽取的立绘，emoji 作为加载失败时的降级显示
+// 大富翁4全部12名角色，按原版角色号顺序排列（0~11）。
+// avatar 为从大富翁4素材 0002-SMP 抽取的头像，emoji 作为加载失败时的降级显示。
 const CHARACTERS = [
-  { id: 'atu',    name: '阿土伯',   emoji: '🧑‍🌾', color: '#b5651d', desc: '每次经过起点额外获得 ¥1500',       skill: 'startBonus', avatar: '/assets/chars/atu.png' },
-  { id: 'mei',    name: '孙小美',   emoji: '🥋',   color: '#e8436b', desc: '购买土地享受 8 折',               skill: 'landDiscount', avatar: '/assets/chars/mei.png' },
-  { id: 'money',  name: '钱夫人',   emoji: '💃',   color: '#a569bd', desc: '初始资金额外多 ¥8000',           skill: 'richStart',    avatar: '/assets/chars/money.png' },
-  { id: 'salan',  name: '沙隆巴斯', emoji: '🧔',   color: '#2e86c1', desc: '收取租金提升 30%',               skill: 'rentBoost',    avatar: '/assets/chars/salan.png' },
-  { id: 'beibei', name: '金贝贝',   emoji: '👶',   color: '#e5982c', desc: '入狱/住院回合数减少 1',           skill: 'shortJail',    avatar: '/assets/chars/beibei.png' },
-  { id: 'ninja',  name: '忍太郎',   emoji: '🥷',   color: '#566573', desc: '攻击类道具伤害翻倍',             skill: 'itemBoost',    avatar: '/assets/chars/ninja.png' },
+  { id: 'john',     name: '约翰乔',   emoji: '🤠', color: '#946126', desc: '建造房屋费用 8 折',        skill: 'buildDiscount',  avatar: '/assets/chars/john.png' },
+  { id: 'salan',    name: '沙隆巴斯', emoji: '🧔', color: '#2e86c1', desc: '收取租金提升 30%',          skill: 'rentBoost',      avatar: '/assets/chars/salan.png' },
+  { id: 'ninja',    name: '忍太郎',   emoji: '🥷', color: '#566573', desc: '攻击类道具伤害翻倍',        skill: 'itemBoost',      avatar: '/assets/chars/ninja.png' },
+  { id: 'money',    name: '钱夫人',   emoji: '💃', color: '#a569bd', desc: '初始资金额外多 ¥8000',      skill: 'richStart',      avatar: '/assets/chars/money.png' },
+  { id: 'atu',      name: '阿土伯',   emoji: '🧑‍🌾', color: '#b5651d', desc: '经过起点额外获得 ¥1500',    skill: 'startBonus',     avatar: '/assets/chars/atu.png' },
+  { id: 'sarah',    name: '莎拉公主', emoji: '👸', color: '#d97a8c', desc: '停在税金格免缴税金',        skill: 'taxFree',        avatar: '/assets/chars/sarah.png' },
+  { id: 'miyamoto', name: '宫本宝藏', emoji: '🥋', color: '#1faa4b', desc: '抽奖格奖励翻倍',            skill: 'lotteryBoost',   avatar: '/assets/chars/miyamoto.png' },
+  { id: 'tangtang', name: '糖糖',     emoji: '🍬', color: '#d4a017', desc: '商店购买道具 8 折',         skill: 'itemDiscount',   avatar: '/assets/chars/tangtang.png' },
+  { id: 'umi',      name: '乌咪',     emoji: '🌀', color: '#e77c08', desc: '路障赔付金额 +50%',         skill: 'blockadeBoost',  avatar: '/assets/chars/umi.png' },
+  { id: 'mei',      name: '孙小美',   emoji: '🎀', color: '#e8436b', desc: '购买土地享受 8 折',         skill: 'landDiscount',   avatar: '/assets/chars/mei.png' },
+  { id: 'danny',    name: '小丹尼',   emoji: '🧢', color: '#2f4bd8', desc: '每次掷骰额外前进 1 格',     skill: 'sprint',         avatar: '/assets/chars/danny.png' },
+  { id: 'beibei',   name: '金贝贝',   emoji: '👶', color: '#e5982c', desc: '入狱/住院回合数减少 1',     skill: 'shortJail',      avatar: '/assets/chars/beibei.png' },
 ];
 
 // ---------- 棋盘 ----------
