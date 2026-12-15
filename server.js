@@ -14,7 +14,16 @@ const server = http.createServer(app);
 const io = new Server(server);
 const game = new Game(io);
 
-app.use(express.static(path.join(__dirname, 'public')));
+// 局域网游戏频繁更新，禁用静态资源强缓存，避免浏览器继续执行旧版客户端脚本
+app.use(express.static(path.join(__dirname, 'public'), {
+  etag: true,
+  lastModified: true,
+  setHeaders(res, filePath) {
+    if (/\.(?:html?|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+  },
+}));
 
 app.get('/health', (req, res) => {
   res.json({ ok: true, players: game.state.players.length, phase: game.state.phase });
