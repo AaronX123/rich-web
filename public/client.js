@@ -18,6 +18,7 @@
     char: null,
     dice: [1, 1],
     lastSeq: 0,
+    eventPrimed: false,
     modal: null,
     modalToken: 0,
     animating: false,
@@ -105,8 +106,9 @@
   const DEFAULT_RULES = {
     startSalary: 3000, startMoney: 20000, startTickets: 30, maxTurns: 200,
     maxHouse: 5, houseCostRate: 0.5, rentRates: RENT_RATES,
-    minWinMoney: 30000, maxWinMoney: 999999999,
+    minWinMoney: 30000, maxWinMoney: 999999999, defaultDice: 2,
   };
+  const DEFAULT_DICE_OPTIONS = [1, 2, 3];
   // 服务端未下发时的兜底胜利条件选项
   const DEFAULT_WIN_CONDITIONS = [
     { amount: 0, label: '标准模式', desc: '淘汰对手，或 200 回合后按总资产结算' },
@@ -124,6 +126,11 @@
     const target = (state && Number(state.winMoney)) || 0;
     if (target > 0) return `资金率先达到 ${money(target)} 即获胜`;
     return `标准模式（淘汰对手或 ${rules().maxTurns} 回合后按总资产结算）`;
+  }
+  // 当前骰子数量（1~3，默认 2）
+  function diceCountOf() {
+    const n = state && Number(state.diceCount);
+    return DEFAULT_DICE_OPTIONS.includes(n) ? n : (rules().defaultDice || 2);
   }
   function ownerOf(idx) {
     const st = state.tileState[idx];
@@ -520,7 +527,7 @@
     if (state.phase === 'lobby') {
       const mapName = (state.map && state.map.name) || '';
       const goal = Number(state.winMoney) > 0 ? ` · 🏆 目标 ${money(state.winMoney)}` : '';
-      el.innerHTML = `<span class="turn-chip">🗺️ ${esc(mapName)} · ${state.players.length} 名玩家${goal}</span>`;
+      el.innerHTML = `<span class="turn-chip">🗺️ ${esc(mapName)} · ${state.players.length} 名玩家 · 🎲 ${diceCountOf()} 颗${goal}</span>`;
       return;
     }
     const cur = currentPlayer();
@@ -569,18 +576,21 @@
       </div>` : '';
 
     const mapName = (state.map && state.map.name) || '大富翁';
+    const diceCount = diceCountOf();
+    const shownDice = (ui.dice && ui.dice.length === diceCount)
+      ? ui.dice
+      : Array.from({ length: diceCount }, () => 1);
     el.innerHTML = `
       <div class="center-title">🎲 ${esc(mapName)}</div>
       <div class="dice-box" id="diceBox">
-        <div class="die">${DICE[ui.dice[0]]}</div>
-        <div class="die">${DICE[ui.dice[1]]}</div>
+        ${shownDice.map((v) => `<div class="die">${DICE[v] || DICE[1]}</div>`).join('')}
       </div>
       <div class="status-line ${cls}">${status}</div>
       <div class="main-actions">${actions}</div>
       ${quick}
-      <div class="center-sub">${Number(state.winMoney) > 0
-        ? `经过起点领取工资 · 率先拥有 ${money(state.winMoney)} 资金即获胜`
-        : '经过起点领取工资 · 集齐同色区租金翻倍'}</div>
+      <div class="center-sub">经过起点领取工资 · 每回合掷 ${diceCount} 颗骰子 · ${Number(state.winMoney) > 0
+        ? `率先拥有 ${money(state.winMoney)} 资金即获胜`
+        : '集齐同色区租金翻倍'}</div>
     `;
   }
 
@@ -750,6 +760,8 @@
         </div>
         ${winMoney === w.amount ? '<div class="win-card__check">✓</div>' : ''}
       </div>`).join('') + customWinCard;
+    const diceOptions = (state.config && state.config.diceOptions) || DEFAULT_DICE_OPTIONS;
+    const diceCount = diceCountOf();
     layer.innerHTML = `<div class="lobby">
       <h1>🏠 游戏大厅</h1>
       <div class="subtitle">等待玩家加入，房主点击开始</div>
@@ -762,6 +774,16 @@
                placeholder="自定义目标资金（≥ ${money(R.minWinMoney)}）" value="${winMoney > 0 && !isPreset ? winMoney : ''}">
         <button type="button" class="btn btn-sm btn-gold" data-action="setWinCustom">应用</button>
       </div>` : ''}
+      <div class="field-label" style="margin-top:14px">${isHost ? '骰子数量（点击选择）' : `本局骰子：每回合掷 ${diceCount} 颗`}</div>
+      <div class="dice-grid">
+        ${diceOptions.map((n) => `<div class="dice-option ${diceCount === n ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
+             ${isHost ? `data-action="selectDice" data-count="${n}"` : ''}>
+          <div class="dice-option__icons">${'🎲'.repeat(n)}</div>
+          <div class="dice-option__label">${n} 颗骰子</div>
+          <div class="dice-option__desc">${n === 1 ? '每回合前进 1~6 格' : n === 2 ? '每回合前进 2~12 格' : '每回合前进 3~18 格'}</div>
+          ${diceCount === n ? '<div class="dice-option__check">✓</div>' : ''}
+        </div>`).join('')}
+      </div>
       <div class="field-label" style="margin-top:14px">房间玩家</div>
       <div class="room-players">
         ${state.players.map((p, i) => `<div class="room-player">
@@ -922,11 +944,16 @@
 
   // ---------- 特效处理 ----------
   function processEvents(next) {
-    if (!next.events || !next.events.length) return;
-    if (ui.lastSeq === 0) {
-      ui.lastSeq = Math.max.apply(null, next.events.map((e) => e.seq));
+    // 首次收到状态时只记录当前事件序号作为基线，不重放历史事件；
+    // 之后即使基线条目为空，也要正常处理第一个新事件（如首个规则变更提示）。
+    if (!ui.eventPrimed) {
+      ui.eventPrimed = true;
+      ui.lastSeq = next.events && next.events.length
+        ? Math.max.apply(null, next.events.map((e) => e.seq))
+        : 0;
       return;
     }
+    if (!next.events || !next.events.length) return;
     const fresh = next.events.filter((e) => e.seq > ui.lastSeq).sort((a, b) => a.seq - b.seq);
     if (!fresh.length) return;
     ui.lastSeq = Math.max.apply(null, fresh.map((e) => e.seq));
@@ -1054,6 +1081,9 @@
             ? `🏆 胜利条件：资金率先达到 ${money(e.winMoney)} 即获胜`
             : '🏁 胜利条件：标准模式');
           break;
+        case 'diceRule':
+          toast(`🎲 每回合掷 ${e.diceCount} 颗骰子`);
+          break;
         default:
           break;
       }
@@ -1084,6 +1114,9 @@
         break;
       case 'selectWin':
         act('setWinMoney', Number(target.dataset.amount));
+        break;
+      case 'selectDice':
+        act('setDiceCount', Number(target.dataset.count));
         break;
       case 'setWinCustom': {
         const input = $('#winCustomInput');

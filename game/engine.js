@@ -3,7 +3,7 @@
 
 const {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
-  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS,
+  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS, DICE_OPTIONS, DEFAULT_DICE,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 } = require('./config');
@@ -25,6 +25,7 @@ class Game {
       phase: 'lobby',            // lobby | roll | decision | end | over
       mapId: DEFAULT_MAP,        // 当前地图（大厅内房主可切换）
       winMoney: 0,               // 胜利条件：资金率先达到该数值即获胜；0 = 标准模式（大厅内房主可设置）
+      diceCount: DEFAULT_DICE,   // 每回合骰子数量 1~3（大厅内房主可设置）
       players: [],
       tileState: getMap(DEFAULT_MAP).tiles.map(() => ({ ownerId: null, level: 0, blockade: null })),
       currentIndex: 0,
@@ -42,6 +43,11 @@ class Game {
   tiles() { return getMap(this.state.mapId).tiles; }
   groupTiles() { return getMap(this.state.mapId).groupTiles; }
   n() { return this.tiles().length; }
+  // 按类型查找当前地图上的特殊格（监狱 / 医院等），不同地图位置可以不同
+  specialTileIndex(type) {
+    const idx = this.tiles().findIndex((t) => t.type === type);
+    return idx >= 0 ? idx : 0;
+  }
 
   serialize() {
     return {
@@ -135,6 +141,21 @@ class Game {
       'system',
     );
     this.emitEvent('winRule', { winMoney: value });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // 大厅内由房主设置每回合骰子数量（1 / 2 / 3 颗）
+  setDiceCount(count, hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏开始后不能修改骰子数量' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以设置骰子数量' };
+    const raw = Number(count);
+    if (!DICE_OPTIONS.includes(raw)) return { ok: false, msg: '骰子数量只能设置为 1、2 或 3 颗' };
+    if (this.state.diceCount === raw) return { ok: true };
+
+    this.state.diceCount = raw;
+    this.log(`房主设置骰子数量：每回合掷 ${raw} 颗骰子`, 'system');
+    this.emitEvent('diceRule', { diceCount: raw });
     this.broadcast();
     return { ok: true };
   }
@@ -333,10 +354,12 @@ class Game {
     const p = this.assertTurn(playerId, ['roll']);
     if (!p) return { ok: false, msg: '现在不是你的掷骰回合' };
 
-    const d1 = randInt(6) + 1;
-    const d2 = randInt(6) + 1;
+    const count = DICE_OPTIONS.includes(this.state.diceCount) ? this.state.diceCount : DEFAULT_DICE;
+    const dice = [];
+    for (let i = 0; i < count; i++) dice.push(randInt(6) + 1);
+    const total = dice.reduce((sum, v) => sum + v, 0);
     const bonus = p.skill === 'sprint' ? 1 : 0; // 小丹尼：每次掷骰额外前进 1 格
-    const steps = d1 + d2 + bonus;
+    const steps = total + bonus;
     const old = p.position;
     const newPos = (old + steps) % this.n();
     const passed = old + steps >= this.n();
@@ -351,8 +374,8 @@ class Game {
     }
 
     p.position = newPos;
-    this.emitEvent('roll', { playerId: p.id, dice: [d1, d2], path, passed, salary, to: newPos });
-    this.log(`${p.name} 掷出 ${d1} + ${d2}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
+    this.emitEvent('roll', { playerId: p.id, dice, path, passed, salary, to: newPos });
+    this.log(`${p.name} 掷出 ${dice.join(' + ')}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
     // 先判断工资是否让玩家达标；已分出胜负则不再结算落地格
     this.checkWin();
@@ -533,7 +556,7 @@ class Game {
         const turns = Math.max(1, effect.turns - (player.skill === 'shortJail' ? 1 : 0));
         player.jailTurns = turns;
         player.statusLabel = effect.type === 'jail' ? '监狱' : '医院';
-        player.position = effect.type === 'jail' ? 14 : 28;
+        player.position = this.specialTileIndex(effect.type);
         this.emitEvent('status', { playerId: player.id, label: player.statusLabel, turns });
         this.emitEvent('move', { playerId: player.id, path: [player.position], to: player.position });
         break;
@@ -690,9 +713,10 @@ class Game {
         const turns = Math.max(1, 2 - (target.skill === 'shortJail' ? 1 : 0));
         target.jailTurns = Math.max(target.jailTurns, turns);
         target.statusLabel = '医院';
-        target.position = 28;
+        const hospitalIdx = this.specialTileIndex('hospital');
+        target.position = hospitalIdx;
         this.log(`${player.name} 向 ${target.name} 发射飞弹，造成 ¥${fmt(amount)} 伤害！`, 'danger');
-        this.emitEvent('move', { playerId: target.id, path: [28], to: 28 });
+        this.emitEvent('move', { playerId: target.id, path: [hospitalIdx], to: hospitalIdx });
         this.checkBankrupt(target);
         break;
       }
@@ -753,9 +777,10 @@ class Game {
   resetGame(hostId) {
     if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以重开游戏' };
     const players = this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }));
-    // 保留大厅设置（地图、胜利条件），方便「再来一局」
+    // 保留大厅设置（地图、胜利条件、骰子数量），方便「再来一局」
     const keepMapId = this.state.mapId;
     const keepWinMoney = this.state.winMoney;
+    const keepDiceCount = this.state.diceCount;
     this.hostId = null;
     this.state = this.freshState();
     if (MAPS[keepMapId]) {
@@ -763,10 +788,14 @@ class Game {
       this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
     }
     this.state.winMoney = keepWinMoney;
+    this.state.diceCount = DICE_OPTIONS.includes(keepDiceCount) ? keepDiceCount : DEFAULT_DICE;
     players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
     this.log('房间已重置，可以再次开始游戏。', 'system');
     if (keepWinMoney > 0) {
       this.log(`本局胜利条件：资金率先达到 ¥${fmt(keepWinMoney)} 即获胜`, 'system');
+    }
+    if (this.state.diceCount !== DEFAULT_DICE) {
+      this.log(`本局骰子数量：每回合掷 ${this.state.diceCount} 颗骰子`, 'system');
     }
     this.broadcast();
     return { ok: true };

@@ -38,6 +38,10 @@ io.on('connection', (socket) => {
     reply(cb, game.setWinMoney(amount, socket.id));
   });
 
+  socket.on('setDiceCount', (count, cb) => {
+    reply(cb, game.setDiceCount(count, socket.id));
+  });
+
   socket.on('startGame', (arg, cb) => {
     // 兼容两种调用：startGame(cb) 与 startGame(null, cb)
     const callback = typeof arg === 'function' ? arg : cb;

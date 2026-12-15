@@ -10,6 +10,8 @@ const MAX_HOUSE = 5;         // 地产最高等级
 const HOUSE_COST_RATE = 0.5; // 每级建造费用 = 地价 * 该系数
 const MIN_WIN_MONEY = 30000; // 自定义资金胜利目标的下限（需高于最高初始资金 28000）
 const MAX_WIN_MONEY = 999999999;
+const DICE_OPTIONS = [1, 2, 3]; // 大厅可选的每回合骰子数量
+const DEFAULT_DICE = 2;         // 默认 2 颗骰子
 
 // 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
 const WIN_CONDITIONS = [
@@ -110,48 +112,50 @@ const WORLD_TILE_SPECS = [
   { type: 'fate',     name: '命运' },                                             // 39
 ];
 
-// 中国之旅地图：特殊格位置与环游世界一致，仅替换地产城市与主题文案
+// 中国之旅地图：24 块可购买城市地块（6 个色区各 4 座城市）+ 16 个特殊格，无休息格。
+// 地价不再按顺时针递增，而是按城市经济排名定价（一线城市最高，旅游/三线城市较低），
+// 过路费 = 地价 × 租金倍率，因此自动随城市排名变化。
 const CHINA_TILE_SPECS = [
-  { type: 'start',    name: '北京·起点', icon: '🏁' },                           // 0
-  { type: 'property', name: '北京',   group: 'red',    price: 2000, icon: '🏯' }, // 1  华北
-  { type: 'property', name: '天津',   group: 'red',    price: 2200, icon: '🏠' }, // 2
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 3
-  { type: 'property', name: '承德',   group: 'red',    price: 2400, icon: '🏛️' }, // 4
-  { type: 'news',     name: '事件',   icon: '📰' },                               // 5
-  { type: 'property', name: '沈阳',   group: 'orange', price: 2600, icon: '🏭' }, // 6  东北
-  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 7
-  { type: 'property', name: '大连',   group: 'orange', price: 2800, icon: '⚓' }, // 8
-  { type: 'property', name: '哈尔滨', group: 'orange', price: 3000, icon: '❄️' }, // 9
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 10
-  { type: 'property', name: '青岛',   group: 'yellow', price: 3200, icon: '🌊' }, // 11 华东
-  { type: 'news',     name: '事件',   icon: '📰' },                               // 12
-  { type: 'property', name: '济南',   group: 'yellow', price: 3400, icon: '⛲' }, // 13
-  { type: 'jail',     name: '监狱',   icon: '🚔' },                               // 14
-  { type: 'property', name: '南京',   group: 'yellow', price: 3600, icon: '🏯' }, // 15
-  { type: 'property', name: '西安',   group: 'green',  price: 3800, icon: '🏯' }, // 16 中西
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 17
-  { type: 'property', name: '成都',   group: 'green',  price: 4000, icon: '🐼' }, // 18
-  { type: 'property', name: '重庆',   group: 'green',  price: 4200, icon: '🏔️' }, // 19
-  { type: 'tax',      name: '税金',   amount: 1500, icon: '💸' },                 // 20
-  { type: 'property', name: '武汉',   group: 'blue',   price: 4400, icon: '🌉' }, // 21 华中南
-  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 22
-  { type: 'property', name: '长沙',   group: 'blue',   price: 4600, icon: '🏞️' }, // 23
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 24
-  { type: 'property', name: '广州',   group: 'blue',   price: 4800, icon: '🌴' }, // 25
-  { type: 'news',     name: '事件',   icon: '📰' },                               // 26
-  { type: 'property', name: '上海',   group: 'purple', price: 5000, icon: '🏙️' }, // 27 沿海
-  { type: 'hospital', name: '医院',   icon: '🏥' },                               // 28
-  { type: 'property', name: '杭州',   group: 'purple', price: 5200, icon: '🌿' }, // 29
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 30
-  { type: 'property', name: '深圳',   group: 'purple', price: 5600, icon: '🏢' }, // 31
-  { type: 'news',     name: '事件',   icon: '📰' },                               // 32
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 33
-  { type: 'shop',     name: '商店',   icon: '🛒' },                               // 34
-  { type: 'tax',      name: '税金',   amount: 2000, icon: '💸' },                 // 35
-  { type: 'lottery',  name: '抽奖',   icon: '🎁' },                               // 36
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 37
-  { type: 'free',     name: '休息',   icon: '☕' },                               // 38
-  { type: 'fate',     name: '命运',   icon: '🍀' },                               // 39
+  { type: 'start',    name: '北京·起点', icon: '🏁' },                             // 0  左上角
+  { type: 'property', name: '北京',   group: 'red',    price: 6000, icon: '🏯' }, // 1  华北
+  { type: 'property', name: '天津',   group: 'red',    price: 4200, icon: '🎡' }, // 2
+  { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 3
+  { type: 'property', name: '石家庄', group: 'red',    price: 2600, icon: '🏭' }, // 4
+  { type: 'property', name: '承德',   group: 'red',    price: 2000, icon: '🏛️' }, // 5
+  { type: 'property', name: '沈阳',   group: 'orange', price: 3400, icon: '🏭' }, // 6  东北
+  { type: 'news',     name: '事件',   icon: '📰' },                                 // 7
+  { type: 'property', name: '大连',   group: 'orange', price: 3600, icon: '⚓' }, // 8
+  { type: 'property', name: '长春',   group: 'orange', price: 2800, icon: '🚗' }, // 9
+  { type: 'jail',     name: '监狱',   icon: '🚔' },                                 // 10 右上角
+  { type: 'property', name: '哈尔滨', group: 'orange', price: 3000, icon: '❄️' }, // 11
+  { type: 'shop',     name: '商店',   icon: '🛒' },                                 // 12
+  { type: 'property', name: '上海',   group: 'yellow', price: 6200, icon: '🏙️' }, // 13 华东
+  { type: 'tax',      name: '税金',   amount: 1500, icon: '💸' },                   // 14
+  { type: 'property', name: '南京',   group: 'yellow', price: 4600, icon: '🏯' }, // 15
+  { type: 'property', name: '苏州',   group: 'yellow', price: 4600, icon: '🌸' }, // 16
+  { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 17
+  { type: 'property', name: '杭州',   group: 'yellow', price: 5000, icon: '🌿' }, // 18
+  { type: 'shop',     name: '商店',   icon: '🛒' },                                 // 19
+  { type: 'hospital', name: '医院',   icon: '🏥' },                                 // 20 右下角
+  { type: 'property', name: '武汉',   group: 'green',  price: 4400, icon: '🌉' }, // 21 华中
+  { type: 'property', name: '长沙',   group: 'green',  price: 3800, icon: '🏞️' }, // 22
+  { type: 'news',     name: '事件',   icon: '📰' },                                 // 23
+  { type: 'property', name: '郑州',   group: 'green',  price: 3800, icon: '🚄' }, // 24
+  { type: 'property', name: '合肥',   group: 'green',  price: 3600, icon: '🏙️' }, // 25
+  { type: 'property', name: '广州',   group: 'blue',   price: 5600, icon: '🌴' }, // 26 华南
+  { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 27
+  { type: 'property', name: '深圳',   group: 'blue',   price: 5800, icon: '🏢' }, // 28
+  { type: 'property', name: '厦门',   group: 'blue',   price: 3600, icon: '🏝️' }, // 29
+  { type: 'lottery',  name: '抽奖',   icon: '🎁' },                                 // 30 左下角
+  { type: 'property', name: '福州',   group: 'blue',   price: 3200, icon: '🌊' }, // 31
+  { type: 'property', name: '成都',   group: 'purple', price: 4800, icon: '🐼' }, // 32 西部
+  { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 33
+  { type: 'tax',      name: '税金',   amount: 2000, icon: '💸' },                   // 34
+  { type: 'property', name: '重庆',   group: 'purple', price: 4400, icon: '🏔️' }, // 35
+  { type: 'property', name: '西安',   group: 'purple', price: 4200, icon: '🏯' }, // 36
+  { type: 'news',     name: '事件',   icon: '📰' },                                 // 37
+  { type: 'property', name: '昆明',   group: 'purple', price: 3200, icon: '🌺' }, // 38
+  { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 39
 ];
 
 const TILE_ICONS = {
@@ -194,7 +198,8 @@ const MAPS = {
     tiles: WORLD_TILES, groupTiles: buildGroupTiles(WORLD_TILES),
   },
   china: {
-    id: 'china', name: '中国之旅', desc: '北京 · 西安 · 成都 · 上海 · 深圳',
+    id: 'china', name: '中国之旅',
+    desc: '24 座城市按排名定价：北京 · 上海 · 深圳 · 广州 · 成都 · 杭州',
     tiles: CHINA_TILES, groupTiles: buildGroupTiles(CHINA_TILES),
   },
 };
@@ -255,6 +260,7 @@ const CLIENT_CONFIG = {
   items: ITEMS.map(({ id, name, icon, cost, target, desc }) => ({ id, name, icon, cost, target, desc })),
   maps: MAP_LIST,
   winConditions: WIN_CONDITIONS,
+  diceOptions: DICE_OPTIONS,
   rules: {
     startSalary: START_SALARY,
     startMoney: START_MONEY,
@@ -265,12 +271,13 @@ const CLIENT_CONFIG = {
     rentRates: RENT_RATES,
     minWinMoney: MIN_WIN_MONEY,
     maxWinMoney: MAX_WIN_MONEY,
+    defaultDice: DEFAULT_DICE,
   },
 };
 
 module.exports = {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
-  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS,
+  MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS, DICE_OPTIONS, DEFAULT_DICE,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 };

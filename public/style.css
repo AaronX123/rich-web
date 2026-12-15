@@ -349,6 +349,22 @@ input { font-family: inherit; }
 .win-custom .btn { white-space: nowrap; }
 @media (max-width: 560px) { .win-grid { grid-template-columns: 1fr 1fr; } }
 
+/* ---------- 大厅骰子数量选择 ---------- */
+.dice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dice-option {
+  border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px;
+  background: #fffefa; position: relative; text-align: center;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.dice-option:not(.readonly) { cursor: pointer; }
+.dice-option:not(.readonly):hover { transform: translateY(-2px); border-color: #e6c47a; }
+.dice-option.selected { border-color: var(--accent2); background: #fef5e7; }
+.dice-option.readonly { opacity: .92; }
+.dice-option__icons { font-size: 20px; line-height: 1.2; letter-spacing: 1px; }
+.dice-option__label { font-weight: 900; font-size: 13px; margin-top: 2px; }
+.dice-option__desc { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.dice-option__check { position: absolute; top: 4px; right: 6px; color: var(--accent2); font-weight: 900; font-size: 14px; }
+
 /* ---------- Toast ---------- */
 .toast-box { position: fixed; top: 76px; right: 20px; z-index: 90; display: grid; gap: 8px; }
 .toast {
