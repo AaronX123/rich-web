@@ -589,7 +589,7 @@ class Game {
             this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}`, 'system');
           }
         } else if (st.ownerId === player.id) {
-          // 踩到自己的土地：询问是否建造（不再要求集齐同色区）
+          // 踩到自己的土地：询问是否升级（不再要求集齐同色区，每次落地最多升 1 级）
           if (st.level >= MAX_HOUSE) {
             this.log(`${player.name} 回到了自己的「${tile.name}」（已达最高 ${MAX_HOUSE} 级）`, 'system');
           } else {
@@ -598,9 +598,9 @@ class Game {
             this.state.phase = 'decision';
             this.emitEvent('promptBuild', { playerId: player.id, tileIndex: idx, level: st.level, cost });
             if (player.money >= cost) {
-              this.log(`${player.name} 回到了自己的「${tile.name}」，可花费 ¥${fmt(cost)} 建造到 ${st.level + 1} 级`, 'system');
+              this.log(`${player.name} 回到了自己的「${tile.name}」，可花费 ¥${fmt(cost)} 升级到 ${st.level + 1} 级`, 'system');
             } else {
-              this.log(`${player.name} 回到了自己的「${tile.name}」，但资金不足（需 ¥${fmt(cost)}）无法建造`, 'system');
+              this.log(`${player.name} 回到了自己的「${tile.name}」，但资金不足（需 ¥${fmt(cost)}）无法升级`, 'system');
             }
           }
         } else {
@@ -1284,7 +1284,7 @@ class Game {
     this.checkWin();
   }
 
-  // ---------- 购买 / 建造 ----------
+  // ---------- 购买 / 升级 ----------
   decideBuy(playerId, yes) {
     const pending = this.state.pending;
     if (!pending || pending.type !== 'buy' || pending.playerId !== playerId) {
@@ -1307,31 +1307,34 @@ class Game {
     return { ok: true };
   }
 
-  // 建造费用：地价 × 0.5，约翰乔技能 8 折
+  // 升级费用：地价 × 0.5，约翰乔技能 8 折
   buildCostFor(player, tileIndex) {
     const baseCost = Math.round(this.tilePriceAt(tileIndex) * HOUSE_COST_RATE);
     return Math.round(baseCost * (player.skill === 'buildDiscount' ? 0.8 : 1));
   }
 
-  // 踩到自有土地后的建造决策
+  // 踩到自有土地后的升级决策（每次落地最多升 1 级）
   decideBuild(playerId, yes) {
     const pending = this.state.pending;
     if (!pending || pending.type !== 'build' || pending.playerId !== playerId) {
-      return { ok: false, msg: '当前没有待处理的建造' };
+      return { ok: false, msg: '当前没有待处理的升级' };
     }
     const player = this.getPlayer(playerId);
     const tile = this.tiles()[pending.tileIndex];
     const st = this.state.tileState[pending.tileIndex];
+    if (player.position !== pending.tileIndex) {
+      return { ok: false, msg: '只有停在自己的土地上时才能升级' };
+    }
     if (yes) {
       if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
       const cost = this.buildCostFor(player, pending.tileIndex);
-      if (player.money < cost) return { ok: false, msg: '资金不足，无法建造' };
+      if (player.money < cost) return { ok: false, msg: '资金不足，无法升级' };
       player.money -= cost;
       st.level += 1;
-      this.log(`${player.name} 在「${tile.name}」建造到 ${st.level} 级，花费 ¥${fmt(cost)}`, 'buy');
+      this.log(`${player.name} 将「${tile.name}」升级到 ${st.level} 级，花费 ¥${fmt(cost)}`, 'buy');
       this.emitEvent('build', { playerId: player.id, tileIndex: pending.tileIndex, level: st.level, cost });
     } else {
-      this.log(`${player.name} 暂不建造「${tile.name}」`, 'system');
+      this.log(`${player.name} 暂不升级「${tile.name}」`, 'system');
     }
     this.state.pending = null;
     this.state.phase = 'end';
@@ -1339,23 +1342,12 @@ class Game {
     return { ok: true };
   }
 
-  buildHouse(playerId, tileIndex) {
-    const player = this.assertTurn(playerId, ['end']);
-    if (!player) return { ok: false, msg: '只能在自己回合的行动阶段建造' };
-    const tile = this.tiles()[tileIndex];
-    const st = this.state.tileState[tileIndex];
-    if (!tile || tile.type !== 'property') return { ok: false, msg: '这不是一块土地' };
-    if (st.ownerId !== player.id) return { ok: false, msg: '这不是你的土地' };
-    if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
-
-    const cost = this.buildCostFor(player, tileIndex);
-    if (player.money < cost) return { ok: false, msg: '资金不足' };
-    player.money -= cost;
-    st.level += 1;
-    this.log(`${player.name} 在「${tile.name}」建造到 ${st.level} 级，花费 ¥${fmt(cost)}`, 'buy');
-    this.emitEvent('build', { playerId: player.id, tileIndex, level: st.level, cost });
-    this.broadcast();
-    return { ok: true };
+  // 升级只能在踩到自有土地时的询问弹窗（decideBuild）中进行，每次最多升 1 级；
+  // 不再提供行动阶段远程升级任意地产的入口
+  buildHouse(playerId) {
+    const player = this.getPlayer(playerId);
+    if (!player || player.bankrupt) return { ok: false, msg: '你已出局' };
+    return { ok: false, msg: '升级地皮需要停在自己的土地上，且每次只能升 1 级' };
   }
 
   // ---------- 道具 ----------

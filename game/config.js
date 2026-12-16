@@ -23,7 +23,7 @@ const START_SALARY_OPTIONS = [1000, 2000, 3000, 5000, 10000];
 const RICH_START_BONUS = 8000;     // 钱夫人技能：初始资金额外加成
 const START_SALARY_BONUS = 1500;   // 阿土伯技能：经过起点额外工资
 // 资源版本号：客户端脚本/样式引用与服务器状态不一致时，浏览器会自动刷新拿新版本
-const ASSET_VERSION = '20261216f';
+const ASSET_VERSION = '20261216g';
 
 // 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
 const WIN_CONDITIONS = [
