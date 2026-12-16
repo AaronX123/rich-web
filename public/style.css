@@ -52,6 +52,10 @@ input { font-family: inherit; }
 .turn-badge.live { background: #fff3cd; color: #9a6b00; }
 .conn { font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #eafaf1; color: #1e8449; white-space: nowrap; }
 .conn.off { background: #fdedec; color: #c0392b; }
+/* 顶栏音乐 / 音效开关（关闭时变灰并加删除线提示） */
+.audio-toggles { display: inline-flex; gap: 4px; }
+.audio-btn { padding: 4px 8px; font-size: 15px; line-height: 1.1; }
+.audio-btn.off { opacity: .4; filter: grayscale(1); text-decoration: line-through; }
 .reset-btn { white-space: nowrap; color: #b9770e; border-color: #e6c47a; }
 .reset-btn:hover { background: #fff3cd; }
 

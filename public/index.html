@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>大富翁 · 局域网对战</title>
-  <link rel="stylesheet" href="/style.css?v=20261216h">
+  <link rel="stylesheet" href="/style.css?v=20261216i">
 </head>
 <body>
   <div id="app">
@@ -18,7 +18,10 @@
       </div>
       <div class="turnbar" id="turnbar"></div>
       <div class="top-actions">
-        <button type="button" class="btn btn-sm btn-ghost sound-btn" id="soundBtn" data-action="toggleSound" title="开关音效">🔊</button>
+        <div class="audio-toggles">
+          <button type="button" class="btn btn-sm btn-ghost audio-btn" id="musicBtn" data-action="toggleMusic" title="背景音乐：开（点击关闭）" aria-pressed="true">🎵</button>
+          <button type="button" class="btn btn-sm btn-ghost audio-btn" id="sfxBtn" data-action="toggleSfx" title="音效：开（点击关闭）" aria-pressed="true">🔊</button>
+        </div>
         <button type="button" class="btn btn-sm btn-ghost reset-btn hidden" id="resetBtn" data-action="askReset" title="重置整局，所有玩家回到大厅">🔄 重新开始</button>
         <span class="conn" id="conn"></span>
       </div>
@@ -62,6 +65,7 @@
   <div id="toastBox" class="toast-box"></div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/client.js?v=20261216h"></script>
+  <script src="/audio.js?v=20261216i"></script>
+  <script src="/client.js?v=20261216i"></script>
 </body>
 </html>

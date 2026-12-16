@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216h';
+  const CLIENT_VERSION = '20261216i';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -34,18 +34,44 @@
 
   // ---------- 通用 ----------
   // 头像：优先真实立绘，加载失败自动降级为 emoji
-  // 音效（浏览器需用户交互后才能播放，失败时静默忽略）
-  const sounds = {};
-  let soundEnabled = true;
+  // 音效与背景音乐统一交给 audio.js（素材参考大富翁4：音效槽位、8 首背景音乐轮播、界面/商店主题曲）
   function playSound(name) {
-    if (!soundEnabled) return;
-    try {
-      if (!sounds[name]) sounds[name] = new Audio('/assets/audio/' + name + '.m4a');
-      const a = sounds[name];
-      a.currentTime = 0;
-      const p = a.play();
-      if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* 忽略音频错误 */ }
+    if (window.GameAudio && window.GameAudio.sfx) window.GameAudio.sfx(name);
+  }
+
+  // 顶栏「音乐 / 音效」开关按钮状态
+  function renderAudioButtons() {
+    const ga = window.GameAudio;
+    if (!ga) return;
+    const mb = $('#musicBtn');
+    const sb = $('#sfxBtn');
+    const musicOn = ga.isMusicOn();
+    const sfxOn = ga.isSfxOn();
+    if (mb) {
+      mb.textContent = '🎵';
+      mb.classList.toggle('off', !musicOn);
+      mb.title = musicOn ? '背景音乐：开（点击关闭）' : '背景音乐：关（点击开启）';
+      mb.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
+    }
+    if (sb) {
+      sb.textContent = '🔊';
+      sb.classList.toggle('off', !sfxOn);
+      sb.title = sfxOn ? '音效：开（点击关闭）' : '音效：关（点击开启）';
+      sb.setAttribute('aria-pressed', sfxOn ? 'true' : 'false');
+    }
+  }
+
+  // 按当前阶段/面板驱动音乐：大厅=标题曲 MIDI01，对局=8 首背景轮播（RICH08/RICH16-22），商店/结算=MIDI07
+  function syncAudio() {
+    const ga = window.GameAudio;
+    if (!ga || !ga.setScene) return;
+    let scene = 'lobby';
+    if (state) {
+      if (state.phase === 'lobby') scene = 'lobby';
+      else if (state.phase === 'over') scene = 'over';
+      else scene = 'game';
+    }
+    ga.setScene(scene, { shop: !!(ui.panels.shop && canShopNow()) });
   }
 
   function avatarHtml(obj, cssClass) {
@@ -502,7 +528,7 @@
     if (!player) return;
     ui.movingPlayer = playerId;
     updateBoard();
-    playSound('move');
+    playSound('step');
 
     const board = $('#board');
     const fly = document.createElement('div');
@@ -711,7 +737,7 @@
     const shopReady = isMine && canShopNow();
     // 离开商店格后自动关闭商店面板，避免在普通地块继续购买
     if (ui.panels.shop && !shopReady) ui.panels.shop = false;
-    if (!isMine) { el.innerHTML = ''; return; }
+    if (!isMine) { el.innerHTML = ''; syncAudio(); return; }
     const items = (state.config && state.config.items) || [];
     const parts = [];
 
@@ -731,6 +757,7 @@
         ${cards ? `<div class="item-grid">${cards}</div>` : '<div class="empty-hint">背包空空，去商店逛逛吧。</div>'}</div>`);
     }
     el.innerHTML = parts.join('');
+    syncAudio();
   }
 
   // ---------- 渲染：侧栏 ----------
@@ -1094,6 +1121,7 @@
     renderLobby();
     renderModal();
     refreshTileInfo();
+    renderAudioButtons();
   }
 
   // ---------- 特效处理 ----------
@@ -1118,7 +1146,7 @@
           ui.dice = e.dice;
           renderCenter();
           shakeDice();
-          playSound('roll');
+          playSound('dice');
           runAnimation(() => animateMove(e.playerId, e.path, e.from));
           if (e.passed) toast(`经过起点，工资 +${money(e.salary)}！`);
           break;
@@ -1127,7 +1155,7 @@
           break;
         case 'card': {
           showCard(e);
-          playSound('event');
+          playSound('card');
           const p = state.players.find((x) => x.id === e.playerId);
           const fx = e.card && e.card.effect;
           if (p && fx && fx.type === 'getFromAll') {
@@ -1143,6 +1171,7 @@
           break;
         }
         case 'pay': {
+          playSound('rent');
           const from = state.players.find((x) => x.id === e.fromId);
           if (!e.toId) {
             if (from && e.reason === '税金') {
@@ -1164,6 +1193,7 @@
           break;
         }
         case 'buyDenied': {
+          playSound('error');
           const p = state.players.find((x) => x.id === e.playerId);
           const tile = tileAt(e.tileIndex);
           if (p && tile) {
@@ -1173,6 +1203,7 @@
           break;
         }
         case 'shopVisit': {
+          playSound('shop');
           const p = state.players.find((x) => x.id === e.playerId);
           if (e.playerId === myId) {
             toast('🛒 来到商店，可用点券购买道具');
@@ -1189,6 +1220,7 @@
           break;
         }
         case 'itemUse': {
+          playSound('card');
           const actor = state.players.find((x) => x.id === e.playerId);
           const item = ((state.config && state.config.items) || []).find((i) => i.id === e.itemId);
           if (!actor || !item) break;
@@ -1221,6 +1253,7 @@
           break;
         }
         case 'status': {
+          playSound('special');
           const p = state.players.find((x) => x.id === e.playerId);
           if (!p) break;
           const jail = e.label === '监狱';
@@ -1262,6 +1295,7 @@
           const p = state.players.find((x) => x.id === e.playerId);
           const tile = tileAt(e.tileIndex);
           if (p && tile) showNotice('🏗️', `<b style="color:${p.color}">${esc(p.name)}</b> 将「${esc(tile.name)}」升级到 ${e.level} 级，花费 <b class="amt">${money(e.cost)}</b>`, 'asset');
+          playSound('build');
           break;
         }
         case 'cashAll':
@@ -1270,12 +1304,14 @@
         case 'bankrupt': {
           const p = state.players.find((x) => x.id === e.playerId);
           showNotice('💥', `<b style="color:${p ? p.color : '#999'}">${esc(p ? p.name : '玩家')}</b> 资金耗尽，破产出局！`, 'bad');
+          playSound('bankrupt');
           break;
         }
         case 'gameStart':
           toast('🎲 游戏开始！');
           break;
         case 'win':
+          playSound('gameover');
           queueModal({ kind: 'win', playerId: e.playerId, reason: e.reason, amount: e.amount });
           break;
         case 'winRule':
@@ -1427,10 +1463,21 @@
       case 'closeTileInfo':
         closeTileInfo();
         break;
-      case 'toggleSound':
-        soundEnabled = !soundEnabled;
-        target.textContent = soundEnabled ? '🔊' : '🔇';
+      case 'toggleMusic': {
+        const ga = window.GameAudio;
+        const on = ga ? ga.toggleMusic() : true;
+        renderAudioButtons();
+        toast(on ? '🎵 背景音乐已开启' : '🔇 背景音乐已关闭');
         break;
+      }
+      case 'toggleSfx': {
+        const ga = window.GameAudio;
+        const on = ga ? ga.toggleSfx() : true;
+        renderAudioButtons();
+        if (on && ga) ga.sfx('yes');
+        toast(on ? '🔊 音效已开启' : '🔇 音效已关闭');
+        break;
+      }
       case 'askReset':
         ui.modal = { kind: 'confirmReset' };
         renderModal();
@@ -1531,4 +1578,6 @@
   });
 
   socket.on('toast', (msg) => toast(msg, true));
+
+  renderAudioButtons();
 })();
