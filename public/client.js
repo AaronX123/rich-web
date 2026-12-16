@@ -56,6 +56,11 @@
   }
 
   function myPlayer() { return state ? state.players.find((p) => p.id === myId) : null; }
+  function isHostNow() {
+    if (!state || !state.players || !state.players.length) return false;
+    const host = state.hostId || state.players[0].id;
+    return host === myId;
+  }
   function currentPlayer() {
     return state && state.phase !== 'lobby' ? state.players[state.currentIndex] : null;
   }
@@ -739,7 +744,7 @@
       return;
     }
 
-    const isHost = state.players.length > 0 && state.players[0].id === myId;
+    const isHost = isHostNow();
     const maps = (state.config && state.config.maps) || [];
     const mapCards = maps.map((m) => `
       <div class="map-card ${state.mapId === m.id ? 'selected' : ''} ${isHost ? '' : 'readonly'}"
@@ -834,6 +839,14 @@
 
   function renderModal() {
     const layer = $('#modalLayer');
+    // 回到大厅时清空所有残留弹窗（如上一局的获胜弹窗）
+    if (state && state.phase === 'lobby') {
+      ui.modal = null;
+      ui.deferredModals = [];
+      layer.classList.add('hidden');
+      layer.innerHTML = '';
+      return;
+    }
     const pend = state && state.pending;
     const me = myPlayer();
 
@@ -877,7 +890,7 @@
 
     if (ui.modal && ui.modal.kind === 'win') {
       const winner = state.players.find((p) => p.id === ui.modal.playerId);
-      const isHost = state.players.length && state.players[0].id === myId;
+      const isHost = isHostNow();
       const reasonText = ui.modal.reason === 'money'
         ? `资金率先达到 ${money(ui.modal.amount || state.winMoney)}，直接获胜！`
         : ui.modal.reason === 'turns'
@@ -945,7 +958,7 @@
     if (!state) return;
     renderTurnbar();
     // 「重新开始」按钮仅房主可见，任何阶段都可重置整局
-    const isHost = state.players.length > 0 && state.players[0].id === myId;
+    const isHost = isHostNow();
     const resetBtn = $('#resetBtn');
     if (resetBtn) resetBtn.classList.toggle('hidden', !isHost);
     updateBoard();

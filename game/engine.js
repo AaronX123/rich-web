@@ -54,6 +54,7 @@ class Game {
   serialize() {
     return {
       ...clone(this.state),
+      hostId: this.hostId,
       tiles: this.tiles().map((t, i) => (t.price
         ? { ...t, price: this.state.tileState[i].price || t.price }
         : t)),
@@ -211,12 +212,46 @@ class Game {
     if (this.state.phase === 'lobby') {
       this.state.players = this.state.players.filter((p) => p.id !== id);
       if (this.hostId === id) this.hostId = this.state.players[0] ? this.state.players[0].id : null;
-    } else {
-      this.declareBankrupt(player, true);
+      this.log(`${player.name} 离开了房间`, 'leave');
+      this.broadcast();
+      return;
     }
+
+    this.declareBankrupt(player, true);
     this.log(`${player.name} 离开了游戏`, 'leave');
+
+    // 所有玩家都断线（例如全员刷新页面）：自动回到大厅并清掉旧玩家，方便重新开始
+    const online = this.state.players.filter((p) => p.online);
+    if (online.length === 0) {
+      this.resetToLobby(false);
+      this.log('所有玩家已离开，房间已自动重置为大厅。', 'system');
+      this.broadcast();
+      return;
+    }
+
+    // 房主离开时，把房主转给仍在线的玩家
+    if (this.hostId === id) this.hostId = online[0].id;
     this.checkWin();
     this.broadcast();
+  }
+
+  // 重置回大厅：keepPlayers=true 时保留当前玩家（再来一局），false 时清空
+  resetToLobby(keepPlayers) {
+    const keepMapId = this.state.mapId;
+    const keepWinMoney = this.state.winMoney;
+    const keepDiceCount = this.state.diceCount;
+    const players = keepPlayers
+      ? this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }))
+      : [];
+    this.hostId = null;
+    this.state = this.freshState();
+    if (MAPS[keepMapId]) {
+      this.state.mapId = keepMapId;
+      this.state.tileState = makeTileStates(this.tiles());
+    }
+    this.state.winMoney = keepWinMoney;
+    this.state.diceCount = DICE_OPTIONS.includes(keepDiceCount) ? keepDiceCount : DEFAULT_DICE;
+    players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
   }
 
   startGame(hostId) {
@@ -1284,20 +1319,9 @@ class Game {
   // 由房主重置回大厅，保留原玩家。任何阶段都可重开（前端有二次确认）
   resetGame(hostId) {
     if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以重开游戏' };
-    const players = this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }));
-    // 保留大厅设置（地图、胜利条件、骰子数量），方便「再来一局」
-    const keepMapId = this.state.mapId;
     const keepWinMoney = this.state.winMoney;
-    const keepDiceCount = this.state.diceCount;
-    this.hostId = null;
-    this.state = this.freshState();
-    if (MAPS[keepMapId]) {
-      this.state.mapId = keepMapId;
-      this.state.tileState = makeTileStates(this.tiles());
-    }
-    this.state.winMoney = keepWinMoney;
-    this.state.diceCount = DICE_OPTIONS.includes(keepDiceCount) ? keepDiceCount : DEFAULT_DICE;
-    players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
+    // 保留大厅设置（地图、胜利条件、骰子数量），方便「再来一局」
+    this.resetToLobby(true);
     this.log('房间已重置，可以再次开始游戏。', 'system');
     if (keepWinMoney > 0) {
       this.log(`本局胜利条件：资金率先达到 ¥${fmt(keepWinMoney)} 即获胜`, 'system');
