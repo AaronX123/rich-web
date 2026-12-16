@@ -295,9 +295,17 @@ class Game {
       return;
     }
 
+    // 离开的玩家如果有待处理的购买/建造决策，清掉，避免卡在该阶段
+    if (this.state.pending && this.state.pending.playerId === id) this.state.pending = null;
     // 房主离开时，把房主转给仍在线的玩家
     if (this.hostId === id) this.hostId = online[0].id;
     this.checkWin();
+    // 离开的是当前行动玩家且游戏未结束：直接轮到下一位
+    const cur = this.getCurrent();
+    if (this.state.phase !== 'over' && (!cur || cur.bankrupt)) {
+      this.advance();
+      return;
+    }
     this.broadcast();
   }
 
@@ -567,7 +575,20 @@ class Game {
           this.emitEvent('promptBuy', { playerId: player.id, tileIndex: idx, price });
           this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}`, 'system');
         } else if (st.ownerId === player.id) {
-          this.log(`${player.name} 回到了自己的「${tile.name}」`, 'system');
+          // 踩到自己的土地：询问是否建造（不再要求集齐同色区）
+          if (st.level >= MAX_HOUSE) {
+            this.log(`${player.name} 回到了自己的「${tile.name}」（已达最高 ${MAX_HOUSE} 级）`, 'system');
+          } else {
+            const cost = this.buildCostFor(player, idx);
+            this.state.pending = { type: 'build', playerId: player.id, tileIndex: idx, level: st.level, cost };
+            this.state.phase = 'decision';
+            this.emitEvent('promptBuild', { playerId: player.id, tileIndex: idx, level: st.level, cost });
+            if (player.money >= cost) {
+              this.log(`${player.name} 回到了自己的「${tile.name}」，可花费 ¥${fmt(cost)} 建造到 ${st.level + 1} 级`, 'system');
+            } else {
+              this.log(`${player.name} 回到了自己的「${tile.name}」，但资金不足（需 ¥${fmt(cost)}）无法建造`, 'system');
+            }
+          }
         } else {
           const owner = this.getPlayer(st.ownerId);
           if (owner && !owner.bankrupt) {
@@ -1271,6 +1292,38 @@ class Game {
     return { ok: true };
   }
 
+  // 建造费用：地价 × 0.5，约翰乔技能 8 折
+  buildCostFor(player, tileIndex) {
+    const baseCost = Math.round(this.tilePriceAt(tileIndex) * HOUSE_COST_RATE);
+    return Math.round(baseCost * (player.skill === 'buildDiscount' ? 0.8 : 1));
+  }
+
+  // 踩到自有土地后的建造决策
+  decideBuild(playerId, yes) {
+    const pending = this.state.pending;
+    if (!pending || pending.type !== 'build' || pending.playerId !== playerId) {
+      return { ok: false, msg: '当前没有待处理的建造' };
+    }
+    const player = this.getPlayer(playerId);
+    const tile = this.tiles()[pending.tileIndex];
+    const st = this.state.tileState[pending.tileIndex];
+    if (yes) {
+      if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
+      const cost = this.buildCostFor(player, pending.tileIndex);
+      if (player.money < cost) return { ok: false, msg: '资金不足，无法建造' };
+      player.money -= cost;
+      st.level += 1;
+      this.log(`${player.name} 在「${tile.name}」建造到 ${st.level} 级，花费 ¥${fmt(cost)}`, 'buy');
+      this.emitEvent('build', { playerId: player.id, tileIndex: pending.tileIndex, level: st.level, cost });
+    } else {
+      this.log(`${player.name} 暂不建造「${tile.name}」`, 'system');
+    }
+    this.state.pending = null;
+    this.state.phase = 'end';
+    this.broadcast();
+    return { ok: true };
+  }
+
   buildHouse(playerId, tileIndex) {
     const player = this.assertTurn(playerId, ['end']);
     if (!player) return { ok: false, msg: '只能在自己回合的行动阶段建造' };
@@ -1279,11 +1332,8 @@ class Game {
     if (!tile || tile.type !== 'property') return { ok: false, msg: '这不是一块土地' };
     if (st.ownerId !== player.id) return { ok: false, msg: '这不是你的土地' };
     if (st.level >= MAX_HOUSE) return { ok: false, msg: '已达到最高建筑等级' };
-    if (!this.ownsFullGroup(player, tile.group)) return { ok: false, msg: '需要先集齐同色区的全部土地' };
 
-    // 约翰乔：建造费用 8 折
-    const baseCost = Math.round(this.tilePriceAt(tileIndex) * HOUSE_COST_RATE);
-    const cost = Math.round(baseCost * (player.skill === 'buildDiscount' ? 0.8 : 1));
+    const cost = this.buildCostFor(player, tileIndex);
     if (player.money < cost) return { ok: false, msg: '资金不足' };
     player.money -= cost;
     st.level += 1;

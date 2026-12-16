@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216b';
+  const CLIENT_VERSION = '20261216c';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -170,6 +170,15 @@
     const ids = groupIndexes(tile);
     return ids.length > 0 && ids.every((i) => state.tileState[i] && state.tileState[i].ownerId === ownerId);
   }
+  // 与服务端 buildCostFor 保持一致：地价 × 0.5，约翰乔 8 折
+  function buildCostAt(tileIndex, player) {
+    const t = tileAt(tileIndex);
+    if (!t) return 0;
+    const st = state.tileState[tileIndex];
+    const base = Math.round(((st && st.price > 0) ? st.price : t.price) * (rules().houseCostRate || 0.5));
+    const p = player || myPlayer();
+    return Math.round(base * (p && p.skill === 'buildDiscount' ? 0.8 : 1));
+  }
   // 与服务端 calcRent 保持一致：基础租金 → 同色区齐全 ×2 → 沙隆巴斯技能 ×1.3
   function calcRentAt(tile, level, owner) {
     const rates = rules().rentRates || RENT_RATES;
@@ -255,7 +264,8 @@
       const owner = ownerOf(idx);
       const level = st.level || 0;
       const full = owner ? fullGroupOwned(t, owner.id) : false;
-      const buildCost = Math.round(t.price * R.houseCostRate);
+      const livePrice = (st.price > 0) ? st.price : t.price;
+      const buildCost = Math.round(livePrice * R.houseCostRate);
       const baseRates = R.rentRates || RENT_RATES;
       const ownerLine = owner
         ? `<div class="tile-info__owner"><span class="tile-info__dot" style="background:${owner.color}"></span>` +
@@ -318,7 +328,7 @@
         `<div class="tile-info__kv">${kv.map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div>` +
         `<div class="tile-info__rates-title">过路费一览${owner ? '' : '（购入后、无加成时）'}</div>` +
         `<div class="tile-info__rates">${rateCells.join('')}</div>` +
-        `<div class="tile-info__hint">收集同色区全部 ${groupIndexes(t).length} 块地后可建造，最高 ${maxLevel} 级。</div>`;
+        `<div class="tile-info__hint">踩到自己的土地时会询问是否建造；行动阶段也可在「建造」面板升级，最高 ${maxLevel} 级。集齐同色区后租金 ×2。</div>`;
     } else {
       const info = specialTileInfo(t);
       const blockadeHtml = st.blockade
@@ -419,6 +429,7 @@
         `<div class="tile__icon">${t.icon}</div>` +
         `<div class="tile__name">${esc(t.name)}</div>` +
         (t.price ? `<div class="tile__price">${money(t.price)}</div>` : '') +
+        `<div class="tile__level"></div>` +
         `<div class="tile__tail"></div><div class="tile__pieces"></div>`;
       board.appendChild(d);
     });
@@ -437,10 +448,17 @@
         const owner = state.players.find((p) => p.id === st.ownerId);
         if (owner) tail += `<span class="tile__owner-dot" style="background:${owner.color}" title="${esc(owner.name)}"></span>`;
       }
-      if (st.level > 0) tail += `<span class="tile__houses">${'🏠'.repeat(Math.min(st.level, 5))}</span>`;
+      const lv = Math.max(0, Math.min(Number(st.level) || 0, 5));
       const priceEl = d.querySelector('.tile__price');
       if (priceEl && t.price) priceEl.textContent = money(t.price);
       d.querySelector('.tile__tail').innerHTML = tail;
+      // 地皮等级：右上角醒目标记 + 按等级变化的边框/底色
+      for (let k = 1; k <= 5; k++) d.classList.remove('lv-' + k);
+      d.classList.toggle('has-level', lv > 0);
+      if (lv > 0) d.classList.add('lv-' + lv);
+      const levelEl = d.querySelector('.tile__level');
+      if (levelEl) levelEl.textContent = lv > 0 ? 'Lv.' + lv : '';
+      d.title = lv > 0 ? `点击查看地块详情（${lv} 级）` : '点击查看地块详情';
       d.classList.toggle('blockaded', !!st.blockade);
       d.classList.toggle('blockade-mine', !!st.blockade && st.blockade.ownerId === myId);
       d.classList.toggle('highlight', !!cur && !cur.bankrupt && cur.position === i && state.phase !== 'lobby' && state.phase !== 'over');
@@ -603,7 +621,13 @@
       status = '🎯 轮到你了，掷骰子吧！';
       actions = `<button class="btn btn-primary" data-action="roll">🎲 掷骰子</button>`;
     } else if (state.phase === 'decision') {
-      status = '🤔 请决定是否购买这块土地';
+      const pend = state.pending;
+      if (pend && pend.type === 'build') {
+        const t = tileAt(pend.tileIndex);
+        status = `🏗️ 要在自己的「${t ? esc(t.name) : '土地'}」建造吗？`;
+      } else {
+        status = '🤔 请决定是否购买这块土地';
+      }
       cls = 'warn';
     } else if (state.phase === 'end') {
       status = '✨ 行动阶段：可建造 / 用道具，然后结束回合';
@@ -685,20 +709,27 @@
     }
     if (ui.panels.build) {
       const mine = state.tiles.filter((t, i) => t.type === 'property' && state.tileState[i].ownerId === me.id);
+      const maxLv = rules().maxHouse || 5;
       const rows = mine.map((t) => {
         const st = state.tileState[t.index];
-        const cost = Math.round(t.price * 0.5);
-        const canBuild = state.phase === 'end' && st.level < 5;
+        const lv = Number(st.level) || 0;
+        const cost = buildCostAt(t.index, me);
+        const maxed = lv >= maxLv;
+        const affordable = me.money >= cost;
+        const canBuild = state.phase === 'end' && !maxed && affordable;
+        const desc = maxed
+          ? `${esc(t.groupName)} · 已达最高 ${maxLv} 级`
+          : `${esc(t.groupName)} · 升级花费 ${money(cost)} · 过路费 ${money(estimateRent(t.index, lv))} → ${money(estimateRent(t.index, lv + 1))}`;
         return `<div class="item-card">
           <div class="item-card__body">
-            <div class="item-card__name">${esc(t.name)} · ${st.level} 级 ${st.color ? `<span style="color:${t.color}">●</span>` : ''}</div>
-            <div class="item-card__desc">${esc(t.groupName)} · 升级花费 ${money(cost)}</div>
+            <div class="item-card__name">${esc(t.name)} <span class="lv-badge lv-${lv}">${lv === 0 ? '空地 Lv.0' : 'Lv.' + lv}</span> ${t.color ? `<span style="color:${t.color}">●</span>` : ''}</div>
+            <div class="item-card__desc">${desc}</div>
           </div>
-          <button class="btn btn-sm ${canBuild ? 'btn-green' : ''}" data-action="build" data-index="${t.index}" ${canBuild ? '' : 'disabled'}>建造</button>
+          <button class="btn btn-sm ${canBuild ? 'btn-green' : ''}" data-action="build" data-index="${t.index}" ${canBuild ? '' : 'disabled'}>${maxed ? '已满级' : (affordable ? '建造 Lv.' + (lv + 1) : '资金不足')}</button>
         </div>`;
       }).join('');
-      parts.push(`<div class="action-panel"><h4>🏗️ 我的地产（需集齐同色区才能建造）</h4>
-        ${rows ? `<div class="item-grid">${rows}</div>` : '<div class="empty-hint">你还没有土地，落地时记得买下来。</div>'}</div>`);
+      parts.push(`<div class="action-panel"><h4>🏗️ 我的地产（最高 ${maxLv} 级，踩到自有土地也会询问建造）</h4>
+        ${rows ? `<div class="item-grid">${rows}</div>` : '<div class="empty-hint">你还没有土地，落地时记得买下来；买下后再次踩到就能建造。</div>'}</div>`);
     }
     el.innerHTML = parts.join('');
   }
@@ -894,18 +925,13 @@
   }
 
   // ---------- 渲染：弹窗 ----------
-  function estimateRent(tileIndex) {
+  function estimateRent(tileIndex, levelOverride) {
     const t = tileAt(tileIndex);
     if (!t) return 0;
     const st = state.tileState[tileIndex];
     const owner = state.players.find((p) => p.id === st.ownerId);
-    let rent = Math.round(t.price * [0.1, 0.5, 1, 1.5, 2, 3][st.level]);
-    if (owner) {
-      const tiles = state.tiles.filter((x) => x.group === t.group);
-      if (tiles.length && tiles.every((x) => state.tileState[x.index].ownerId === owner.id)) rent *= 2;
-      if (owner.skill === 'rentBoost') rent = Math.round(rent * 1.3);
-    }
-    return rent;
+    const lv = levelOverride == null ? st.level : levelOverride;
+    return calcRentAt(t, lv, owner);
   }
 
   function renderModal() {
@@ -1016,6 +1042,35 @@
         <div class="modal__actions">
           <button class="btn ${me && me.money >= pend.price ? 'btn-primary' : 'btn-ghost'}" data-action="buy">💰 购买</button>
           <button class="btn btn-ghost" data-action="pass">放弃</button>
+        </div>
+      </div>`;
+      return;
+    }
+
+    if (pend && pend.type === 'build' && pend.playerId === myId) {
+      const t = tileAt(pend.tileIndex);
+      const st = state.tileState[pend.tileIndex] || { level: 0 };
+      const level = Number(st.level) || 0;
+      const nextLevel = Math.min(level + 1, rules().maxHouse || 5);
+      const cost = buildCostAt(pend.tileIndex, me);
+      const affordable = !!me && me.money >= cost;
+      const rentNow = estimateRent(pend.tileIndex, level);
+      const rentNext = estimateRent(pend.tileIndex, nextLevel);
+      layer.classList.remove('hidden');
+      layer.innerHTML = `<div class="modal">
+        <div class="modal__icon">🏗️</div>
+        <div class="modal__tag" style="background:${t.color || '#eee'};color:#fff">${esc(t.groupName || '地产')} · 你的土地</div>
+        <h2>要在「${esc(t.name)}」建造吗？</h2>
+        <p>当前等级 <b class="lv-badge lv-${Math.max(level, 0)}">${level === 0 ? '空地 Lv.0' : 'Lv.' + level}</b> · 你的资金：${money(me ? me.money : 0)}</p>
+        <div class="prop-info prop-info--3">
+          <div><b>${money(cost)}</b><span>建造花费</span></div>
+          <div><b>Lv.${level} → Lv.${nextLevel}</b><span>等级变化</span></div>
+          <div><b>${money(rentNow)} → ${money(rentNext)}</b><span>过路费变化</span></div>
+        </div>
+        ${affordable ? '' : '<p class="modal__warn">资金不足，暂时无法建造</p>'}
+        <div class="modal__actions">
+          <button class="btn ${affordable ? 'btn-green' : 'btn-ghost'}" data-action="buildOn" ${affordable ? '' : 'disabled'}>🏗️ 建造</button>
+          <button class="btn btn-ghost" data-action="skipBuild">不建造</button>
         </div>
       </div>`;
       return;
@@ -1325,6 +1380,12 @@
       case 'pass':
         ui.modal = null;
         act('decideBuy', false);
+        break;
+      case 'buildOn':
+        act('decideBuild', true);
+        break;
+      case 'skipBuild':
+        act('decideBuild', false);
         break;
       case 'closeModal':
         ui.modal = null;

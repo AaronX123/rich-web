@@ -74,6 +74,10 @@ io.on('connection', (socket) => {
     reply(cb, game.decideBuy(socket.id, !!yes));
   });
 
+  socket.on('decideBuild', (yes, cb) => {
+    reply(cb, game.decideBuild(socket.id, !!yes));
+  });
+
   socket.on('buildHouse', (tileIndex, cb) => {
     reply(cb, game.buildHouse(socket.id, Number(tileIndex)));
   });
