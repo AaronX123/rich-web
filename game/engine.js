@@ -443,7 +443,7 @@ class Game {
     }
 
     p.position = newPos;
-    this.emitEvent('roll', { playerId: p.id, dice, path, passed, salary, to: newPos });
+    this.emitEvent('roll', { playerId: p.id, dice, path, from: old, passed, salary, to: newPos });
     this.log(`${p.name} 掷出 ${dice.join(' + ')}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
     // 先判断工资是否让玩家达标；已分出胜负则不再结算落地格
@@ -640,7 +640,8 @@ class Game {
     else player.jailTurns = turns;
     player.statusLabel = label;
     const idx = this.specialTileIndex(kind);
-    const moved = player.position !== idx;
+    const prevPos = player.position;
+    const moved = prevPos !== idx;
     player.position = idx;
     if (add) {
       this.log(`${player.name} ${label === '监狱' ? '刑期' : '住院时间'}延长 ${turns} 天，共 ${player.jailTurns} 天`, 'danger');
@@ -648,7 +649,7 @@ class Game {
       this.log(`${player.name} ${label === '监狱' ? '被关进监狱' : '住院'} ${player.jailTurns} 回合`, 'danger');
     }
     this.emitEvent('status', { playerId: player.id, label, turns: add ? player.jailTurns : turns });
-    if (moved) this.emitEvent('move', { playerId: player.id, path: [idx], to: idx });
+    if (moved) this.emitEvent('move', { playerId: player.id, path: [idx], from: prevPos, to: idx, teleport: true });
   }
 
   applyEffect(effect, player, chain) {
@@ -693,14 +694,15 @@ class Game {
           this.log(`${player.name} 经过起点，获得工资 ¥${fmt(salary)}`, 'money');
         }
         player.position = (((old + steps) % nn) + nn) % nn;
-        this.emitEvent('move', { playerId: player.id, path, to: player.position, passed });
+        this.emitEvent('move', { playerId: player.id, path, from: old, to: player.position, passed });
         if (chain < 3) this.resolveLanding(player, chain + 1);
         break;
       }
 
       case 'goto': {
+        const prevPos = player.position;
         player.position = effect.index;
-        this.emitEvent('move', { playerId: player.id, path: [effect.index], to: effect.index });
+        this.emitEvent('move', { playerId: player.id, path: [effect.index], from: prevPos, to: effect.index, teleport: true });
         if (effect.salary) {
           const salary = this.salaryFor(player);
           player.money += salary;
@@ -1257,9 +1259,10 @@ class Game {
         target.jailTurns = Math.max(target.jailTurns, turns);
         target.statusLabel = '医院';
         const hospitalIdx = this.specialTileIndex('hospital');
+        const targetPrev = target.position;
         target.position = hospitalIdx;
         this.log(`${player.name} 向 ${target.name} 发射飞弹，造成 ¥${fmt(amount)} 伤害！`, 'danger');
-        this.emitEvent('move', { playerId: target.id, path: [hospitalIdx], to: hospitalIdx });
+        this.emitEvent('move', { playerId: target.id, path: [hospitalIdx], from: targetPrev, to: hospitalIdx, teleport: true });
         this.checkBankrupt(target);
         break;
       }

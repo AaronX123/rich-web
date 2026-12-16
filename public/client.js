@@ -440,7 +440,7 @@
     return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2 };
   }
 
-  async function animateMove(playerId, path) {
+  async function animateMove(playerId, path, from, teleport) {
     if (!playerId || !path || !path.length) return;
     const player = state.players.find((p) => p.id === playerId);
     if (!player) return;
@@ -457,16 +457,29 @@
       fly.textContent = player.avatar;
     }
     fly.style.background = player.color;
-    const start = tileCenter(path[0]);
+
+    // 从起点格出发：旧版从 path[0] 起步，会丢掉出发格这一帧，单颗骰子掷出 1 时甚至完全不动
+    const hasFrom = typeof from === 'number' && from >= 0;
+    const route = [];
+    if (hasFrom) route.push(from);
+    path.forEach((idx) => { if (route[route.length - 1] !== idx) route.push(idx); });
+
+    const start = tileCenter(route[0]);
     fly.style.transform = `translate(${start.x}px, ${start.y}px)`;
     board.appendChild(fly);
+    // 先让浏览器确认初始位置，再开始逐格移动，保证第一段也有过渡动画
+    fly.getBoundingClientRect();
+    await sleep(30);
 
-    for (const idx of path) {
-      const c = tileCenter(idx);
+    // 传送（入狱、住院、飞弹、免费旅行）直接滑向目标格；普通移动逐个地块前进
+    const stepMs = teleport ? 420 : (path.length <= 6 ? 165 : path.length <= 12 ? 130 : 110);
+    for (let i = 1; i < route.length; i++) {
+      const c = tileCenter(route[i]);
       fly.style.transform = `translate(${c.x}px, ${c.y}px)`;
-      await sleep(115);
+      await sleep(stepMs);
     }
-    await sleep(100);
+    if (route.length === 1) await sleep(teleport ? 420 : 165);
+    await sleep(90);
     fly.remove();
     ui.movingPlayer = null;
     updateBoard();
@@ -994,11 +1007,11 @@
           renderCenter();
           shakeDice();
           playSound('roll');
-          runAnimation(() => animateMove(e.playerId, e.path));
+          runAnimation(() => animateMove(e.playerId, e.path, e.from));
           if (e.passed) toast(`经过起点，工资 +${money(e.salary)}！`);
           break;
         case 'move':
-          runAnimation(() => animateMove(e.playerId, e.path));
+          runAnimation(() => animateMove(e.playerId, e.path, e.from, e.teleport));
           break;
         case 'card': {
           showCard(e);
