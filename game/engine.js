@@ -831,9 +831,12 @@ class Game {
       }
 
       case 'jail':
-      case 'hospital':
-        this.setStatus(player, effect.type, effect.days ?? effect.turns ?? 2, false);
+      case 'hospital': {
+        // 兼容旧版 Node（不使用 ?? 空值合并运算符）：days 优先，其次 turns，默认 2
+        const days = effect.days != null ? effect.days : (effect.turns != null ? effect.turns : 2);
+        this.setStatus(player, effect.type, days, false);
         break;
+      }
 
       case 'skip':
         player.skipTurns += effect.turns;
