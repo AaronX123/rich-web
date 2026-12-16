@@ -118,13 +118,75 @@ function printAddresses() {
   return list;
 }
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('');
-  console.log('  🎲 大富翁·局域网 服务器已启动');
-  console.log(`  ➜ 本机访问:   http://localhost:${PORT}`);
-  printAddresses().forEach(({ name, address }) => {
-    console.log(`  ➜ 局域网访问: http://${address}:${PORT}   (${name})`);
+// 启动监听：端口被占用时不再直接抛错崩溃
+// 1) 若占用者就是本游戏服务器（/health 正常），提示已在运行并友好退出；
+// 2) 若是其他程序占用，自动顺延尝试下一个端口。
+const MAX_PORT_TRIES = 20;
+
+function probeGameServer(port, done) {
+  let finished = false;
+  const finish = (value) => { if (!finished) { finished = true; done(value); } };
+  const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 1200 }, (res) => {
+    let body = '';
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => { body += chunk; });
+    res.on('end', () => {
+      try {
+        const info = JSON.parse(body);
+        const isOurs = res.statusCode === 200 && info && info.ok === true && typeof info.phase === 'string';
+        finish(isOurs ? info : null);
+      } catch (e) {
+        finish(null);
+      }
+    });
   });
-  console.log('  提示：手机开热点后，其他设备连接该热点，用上面的局域网地址访问即可。');
-  console.log('');
-});
+  req.on('timeout', () => { req.destroy(); finish(null); });
+  req.on('error', () => finish(null));
+}
+
+function listenOn(port, triesLeft) {
+  server.once('error', (err) => {
+    if (err && err.code === 'EADDRINUSE') {
+      probeGameServer(port, (info) => {
+        if (info) {
+          console.log('');
+          console.log(`  ℹ️  检测到本游戏服务器已在端口 ${port} 运行（当前玩家 ${info.players} 人，阶段 ${info.phase}），无需重复启动。`);
+          console.log(`  ➜ 直接打开:   http://localhost:${port}`);
+          console.log('');
+          process.exit(0);
+        }
+        if (triesLeft <= 0) {
+          console.error('');
+          console.error(`  ❌ 端口 ${port} 已被其他程序占用且自动顺延失败，请先释放该端口，或手动指定：`);
+          console.error(`     PORT=3100 node server.js`);
+          console.error('');
+          process.exit(1);
+        }
+        const nextPort = port + 1;
+        console.warn(`  ⚠️  端口 ${port} 已被其他程序占用，自动改用端口 ${nextPort} ...`);
+        listenOn(nextPort, triesLeft - 1);
+      });
+      return;
+    }
+    console.error('');
+    console.error('  ❌ 服务器启动失败：', err && err.message ? err.message : err);
+    console.error('');
+    process.exit(1);
+  });
+
+  server.removeAllListeners('listening');
+  server.once('listening', () => {
+    const actualPort = server.address().port;
+    console.log('');
+    console.log('  🎲 大富翁·局域网 服务器已启动');
+    console.log(`  ➜ 本机访问:   http://localhost:${actualPort}`);
+    printAddresses().forEach(({ name, address }) => {
+      console.log(`  ➜ 局域网访问: http://${address}:${actualPort}   (${name})`);
+    });
+    console.log('  提示：手机开热点后，其他设备连接该热点，用上面的局域网地址访问即可。');
+    console.log('');
+  });
+  server.listen(port, '0.0.0.0');
+}
+
+listenOn(PORT, MAX_PORT_TRIES);
