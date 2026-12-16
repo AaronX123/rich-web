@@ -412,6 +412,8 @@
         if (owner) tail += `<span class="tile__owner-dot" style="background:${owner.color}" title="${esc(owner.name)}"></span>`;
       }
       if (st.level > 0) tail += `<span class="tile__houses">${'🏠'.repeat(Math.min(st.level, 5))}</span>`;
+      const priceEl = d.querySelector('.tile__price');
+      if (priceEl && t.price) priceEl.textContent = money(t.price);
       d.querySelector('.tile__tail').innerHTML = tail;
       d.classList.toggle('blockaded', !!st.blockade);
       d.classList.toggle('blockade-mine', !!st.blockade && st.blockade.ownerId === myId);
@@ -1037,7 +1039,7 @@
           if (!p || !e.amount) break;
           const gain = e.amount > 0;
           showNotice(gain ? '💰' : '💸',
-            `<b style="color:${p.color}">${esc(p.name)}</b> ${gain ? '获得奖金' : '损失'} <b class="amt">${money(Math.abs(e.amount))}</b>`,
+            `<b style="color:${p.color}">${esc(p.name)}</b> ${gain ? '获得' : '损失'} <b class="amt">${money(Math.abs(e.amount))}</b>`,
             gain ? 'gain' : 'bad');
           break;
         }
@@ -1047,6 +1049,29 @@
           const jail = e.label === '监狱';
           showNotice(jail ? '🚔' : '🏥',
             `<b style="color:${p.color}">${esc(p.name)}</b> ${jail ? '被关进监狱' : '住院'}，暂停 <b class="amt">${e.turns}</b> 回合`, 'bad');
+          break;
+        }
+        case 'skip': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (p) showNotice('⏸️', `<b style="color:${p.color}">${esc(p.name)}</b> 暂停 <b class="amt">${e.turns}</b> 回合`, 'bad');
+          break;
+        }
+        case 'skipAll':
+          toast(`⏸️ 全体玩家暂停 ${e.turns} 回合`);
+          break;
+        case 'resume': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (p) showNotice('▶️', `<b style="color:${p.color}">${esc(p.name)}</b> 恢复行动`, 'gain');
+          break;
+        }
+        case 'release': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (p) showNotice('🔓', `<b style="color:${p.color}">${esc(p.name)}</b> ${e.label === '监狱' ? '立即出狱' : '立即出院'}`, 'gain');
+          break;
+        }
+        case 'priceChange': {
+          const tile = tileAt(e.tileIndex);
+          if (tile) toast(`${e.factor >= 1 ? '📈' : '👻'} 「${tile.name}」地价变为 ${money(e.price)}`);
           break;
         }
         case 'buy': {
@@ -1063,7 +1088,7 @@
           break;
         }
         case 'cashAll':
-          toast(`全服事件：每人 ${e.amount >= 0 ? '+' : ''}${money(e.amount)}`);
+          toast(`全服事件：每人 ${e.amount >= 0 ? '+' + money(e.amount) : '-' + money(Math.abs(e.amount))}`);
           break;
         case 'bankrupt': {
           const p = state.players.find((x) => x.id === e.playerId);

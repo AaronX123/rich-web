@@ -12,6 +12,8 @@ const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const randInt = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[randInt(arr.length)];
 const fmt = (n) => Number(n).toLocaleString('zh-CN');
+// 每格动态状态：地主、建筑等级、路障、当前地价（新闻事件会改变地价）
+const makeTileStates = (tiles) => tiles.map((t) => ({ ownerId: null, level: 0, blockade: null, price: t.price || 0 }));
 
 class Game {
   constructor(io) {
@@ -27,7 +29,7 @@ class Game {
       winMoney: 0,               // 胜利条件：资金率先达到该数值即获胜；0 = 标准模式（大厅内房主可设置）
       diceCount: DEFAULT_DICE,   // 每回合骰子数量 1~3（大厅内房主可设置）
       players: [],
-      tileState: getMap(DEFAULT_MAP).tiles.map(() => ({ ownerId: null, level: 0, blockade: null })),
+      tileState: makeTileStates(getMap(DEFAULT_MAP).tiles),
       currentIndex: 0,
       turn: 0,
       pending: null,
@@ -52,7 +54,9 @@ class Game {
   serialize() {
     return {
       ...clone(this.state),
-      tiles: this.tiles(),
+      tiles: this.tiles().map((t, i) => (t.price
+        ? { ...t, price: this.state.tileState[i].price || t.price }
+        : t)),
       map: { id: this.state.mapId, name: getMap(this.state.mapId).name },
       config: CLIENT_CONFIG,
     };
@@ -114,7 +118,7 @@ class Game {
     if (this.state.mapId === mapId) return { ok: true };
 
     this.state.mapId = mapId;
-    this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
+    this.state.tileState = makeTileStates(this.tiles());
     this.log(`房主将地图切换为「${getMap(mapId).name}」`, 'system');
     this.emitEvent('mapChange', { mapId });
     this.broadcast();
@@ -225,6 +229,7 @@ class Game {
     this.state.currentIndex = 0;
     this.state.turn = 1;
     this.state.pending = null;
+    this.initDecks();
     this.log('🎲 游戏开始！由房主先掷骰子。', 'system');
     this.emitEvent('gameStart', {});
     this.broadcast();
@@ -296,9 +301,37 @@ class Game {
   netWorth(player) {
     let total = player.money;
     this.state.tileState.forEach((st, i) => {
-      if (st.ownerId === player.id) total += this.tiles()[i].price * (1 + st.level * HOUSE_COST_RATE);
+      if (st.ownerId === player.id) {
+        const price = st.price || this.tiles()[i].price;
+        total += price * (1 + st.level * HOUSE_COST_RATE);
+      }
     });
     return total;
+  }
+
+  // 当前地价（新闻事件会改变地价，未变化时等于初始地价）
+  tilePriceAt(idx) {
+    const tile = this.tiles()[idx];
+    const st = this.state.tileState[idx];
+    return (st && st.price > 0) ? st.price : tile.price;
+  }
+
+  propertyIndexes(pred) {
+    const tiles = this.tiles();
+    const out = [];
+    for (let i = 0; i < tiles.length; i++) {
+      if (tiles[i].type !== 'property') continue;
+      if (!pred || pred(this.state.tileState[i], tiles[i])) out.push(i);
+    }
+    return out;
+  }
+
+  richestPlayer(alive) {
+    let best = null;
+    (alive || this.activePlayers()).forEach((p) => {
+      if (!best || p.money > best.money) best = p;
+    });
+    return best;
   }
 
   // ---------- 地产计算 ----------
@@ -308,7 +341,8 @@ class Game {
   }
 
   calcRent(tile, st, owner) {
-    let rent = Math.round(tile.price * RENT_RATES[st.level]);
+    const basePrice = (st && st.price > 0) ? st.price : tile.price;
+    let rent = Math.round(basePrice * RENT_RATES[st.level]);
     if (this.ownsFullGroup(owner, tile.group)) rent *= 2;
     if (owner.skill === 'rentBoost') rent = Math.round(rent * 1.3);
     return rent;
@@ -410,7 +444,7 @@ class Game {
     switch (tile.type) {
       case 'property': {
         if (!st.ownerId) {
-          const price = Math.round(tile.price * (player.skill === 'landDiscount' ? 0.8 : 1));
+          const price = Math.round(this.tilePriceAt(idx) * (player.skill === 'landDiscount' ? 0.8 : 1));
           this.state.pending = { type: 'buy', playerId: player.id, tileIndex: idx, price };
           this.state.phase = 'decision';
           this.emitEvent('promptBuy', { playerId: player.id, tileIndex: idx, price });
@@ -490,30 +524,120 @@ class Game {
   }
 
   // ---------- 命运 / 事件 ----------
+  // 与大富翁4一致：开局时各洗一次牌堆，之后按固定顺序循环抽取；不满足条件的牌跳过并消耗。
+  initDecks() {
+    const shuffle = (arr) => {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = randInt(i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+    this.decks = {
+      fate: { order: shuffle(FATE_CARDS.map((_, i) => i)), ptr: 0 },
+      news: { order: shuffle(NEWS_CARDS.map((_, i) => i)), ptr: 0 },
+    };
+  }
+
+  isEligible(effect, player) {
+    const req = effect && effect.requires;
+    if (!req) return true;
+    const alive = this.activePlayers();
+    switch (req) {
+      case 'ownBuilt':
+        return this.state.tileState.some((st) => st.ownerId === player.id && st.level > 0);
+      case 'ownEmpty':
+        return this.state.tileState.some((st) => st.ownerId === player.id && st.level === 0);
+      case 'hasItems':
+        return player.items.length > 0;
+      case 'anyJailed':
+        return alive.some((p) => p.jailTurns > 0 && p.statusLabel === '监狱');
+      case 'anyHospitalized':
+        return alive.some((p) => p.jailTurns > 0 && p.statusLabel === '医院');
+      case 'anyBuilt':
+        return this.state.tileState.some((st) => st.level > 0);
+      case 'anyOwned':
+        return this.state.tileState.some((st) => st.ownerId);
+      case 'anyUnowned':
+        return this.tiles().some((t, i) => t.type === 'property' && !this.state.tileState[i].ownerId);
+      case 'anySkipped':
+        return alive.some((p) => p.skipTurns > 0);
+      default:
+        return true;
+    }
+  }
+
+  drawFromDeck(kind, player) {
+    if (!this.decks) this.initDecks();
+    const cards = kind === 'fate' ? FATE_CARDS : NEWS_CARDS;
+    const deck = this.decks[kind];
+    for (let i = 0; i < cards.length; i++) {
+      const idx = deck.order[deck.ptr];
+      deck.ptr = (deck.ptr + 1) % deck.order.length;
+      const card = cards[idx];
+      if (this.isEligible(card.effect, player)) return card;
+    }
+    return null;
+  }
+
   drawFate(player, chain) {
-    const card = pick(FATE_CARDS);
+    const card = this.drawFromDeck('fate', player);
+    if (!card) return;
     this.log(`${player.name} 抽到命运 · ${card.title}：${card.text}`, 'fate');
     this.emitEvent('card', { kind: 'fate', card, playerId: player.id });
     this.applyEffect(card.effect, player, chain);
   }
 
   drawNews(player, chain) {
-    const card = pick(NEWS_CARDS);
+    const card = this.drawFromDeck('news', player);
+    if (!card) return;
     this.log(`${player.name} 触发事件 · ${card.title}：${card.text}`, 'news');
     this.emitEvent('card', { kind: 'news', card, playerId: player.id });
     this.applyEffect(card.effect, player, chain);
   }
 
+  // 入狱 / 住院：skip 回合数与状态标签，同时把棋子传送到当前地图的监狱/医院格
+  setStatus(player, kind, days, add = false) {
+    const label = kind === 'jail' ? '监狱' : '医院';
+    const turns = Math.max(1, days - (player.skill === 'shortJail' ? 1 : 0));
+    if (add) player.jailTurns = Math.max(0, player.jailTurns) + turns;
+    else player.jailTurns = turns;
+    player.statusLabel = label;
+    const idx = this.specialTileIndex(kind);
+    const moved = player.position !== idx;
+    player.position = idx;
+    if (add) {
+      this.log(`${player.name} ${label === '监狱' ? '刑期' : '住院时间'}延长 ${turns} 天，共 ${player.jailTurns} 天`, 'danger');
+    } else {
+      this.log(`${player.name} ${label === '监狱' ? '被关进监狱' : '住院'} ${player.jailTurns} 回合`, 'danger');
+    }
+    this.emitEvent('status', { playerId: player.id, label, turns: add ? player.jailTurns : turns });
+    if (moved) this.emitEvent('move', { playerId: player.id, path: [idx], to: idx });
+  }
+
   applyEffect(effect, player, chain) {
-    if (!effect || player.bankrupt) return;
+    if (!effect || player.bankrupt) { this.checkWin(); return; }
     const alive = this.activePlayers();
 
     switch (effect.type) {
-      case 'money':
+      case 'money': {
         player.money += effect.value;
         if (effect.value !== 0) this.emitEvent('cash', { playerId: player.id, amount: effect.value });
         this.checkBankrupt(player);
         break;
+      }
+
+      case 'moneyPercent': {
+        const delta = Math.trunc(Math.max(0, player.money) * effect.rate);
+        if (delta !== 0) {
+          player.money += delta;
+          this.log(`${player.name} ${delta > 0 ? '获得' : '损失'} ¥${fmt(Math.abs(delta))}`, delta > 0 ? 'money' : 'danger');
+          this.emitEvent('cash', { playerId: player.id, amount: delta });
+        }
+        this.checkBankrupt(player);
+        break;
+      }
 
       case 'tickets':
         player.tickets += effect.value;
@@ -552,13 +676,397 @@ class Game {
       }
 
       case 'jail':
-      case 'hospital': {
-        const turns = Math.max(1, effect.turns - (player.skill === 'shortJail' ? 1 : 0));
-        player.jailTurns = turns;
-        player.statusLabel = effect.type === 'jail' ? '监狱' : '医院';
-        player.position = this.specialTileIndex(effect.type);
-        this.emitEvent('status', { playerId: player.id, label: player.statusLabel, turns });
-        this.emitEvent('move', { playerId: player.id, path: [player.position], to: player.position });
+      case 'hospital':
+        this.setStatus(player, effect.type, effect.days ?? effect.turns ?? 2, false);
+        break;
+
+      case 'skip':
+        player.skipTurns += effect.turns;
+        this.log(`${player.name} 暂停 ${effect.turns} 回合`, 'system');
+        this.emitEvent('skip', { playerId: player.id, turns: effect.turns });
+        break;
+
+      case 'demolishOwn': {
+        const candidates = this.propertyIndexes((st) => st.ownerId === player.id && st.level > 0);
+        if (candidates.length) {
+          const idx = pick(candidates);
+          const tile = this.tiles()[idx];
+          const st = this.state.tileState[idx];
+          const comp = st.level * Math.round(this.tilePriceAt(idx) * HOUSE_COST_RATE);
+          st.level = 0;
+          player.money += comp;
+          this.log(`${player.name} 的「${tile.name}」被强制拆除，获得补偿 ¥${fmt(comp)}`, 'danger');
+          if (comp) this.emitEvent('cash', { playerId: player.id, amount: comp });
+        }
+        break;
+      }
+
+      case 'expropriateOwn': {
+        const candidates = this.propertyIndexes((st) => st.ownerId === player.id && st.level === 0);
+        if (candidates.length) {
+          const idx = pick(candidates);
+          const tile = this.tiles()[idx];
+          const st = this.state.tileState[idx];
+          const comp = this.tilePriceAt(idx);
+          st.ownerId = null;
+          player.money += comp;
+          this.log(`${player.name} 的「${tile.name}」被强制征收，获得补偿 ¥${fmt(comp)}`, 'danger');
+          this.emitEvent('cash', { playerId: player.id, amount: comp });
+        }
+        break;
+      }
+
+      case 'stealPercent': {
+        let total = 0;
+        this.activePlayers().forEach((o) => {
+          if (o.id === player.id) return;
+          const amt = Math.trunc(Math.max(0, o.money) * effect.rate);
+          if (amt > 0) { this.transfer(o, player, amt); total += amt; }
+        });
+        if (total > 0) {
+          this.log(`${player.name} 侵入银行电脑，共盗取 ¥${fmt(total)}`, 'danger');
+          this.emitEvent('cash', { playerId: player.id, amount: total });
+        }
+        break;
+      }
+
+      case 'birthdayGift': {
+        let itemCount = 0;
+        let gift = 0;
+        this.activePlayers().forEach((o) => {
+          if (o.id === player.id) return;
+          if (o.items.length) {
+            const k = randInt(o.items.length);
+            player.items.push(o.items.splice(k, 1)[0]);
+            itemCount += 1;
+          } else {
+            const amt = Math.min(effect.fallbackMoney, Math.max(0, o.money));
+            if (amt > 0) { this.transfer(o, player, amt); gift += amt; }
+          }
+        });
+        this.log(`${player.name} 过生日，收到 ${itemCount} 个道具${gift ? ` 与 ¥${fmt(gift)} 红包` : ''}`, 'fate');
+        if (gift) this.emitEvent('cash', { playerId: player.id, amount: gift });
+        break;
+      }
+
+      case 'sellAllItems': {
+        if (!player.items.length) break;
+        let total = 0;
+        player.items.forEach((id) => {
+          const item = ITEMS.find((it) => it.id === id);
+          total += Math.round((item ? item.cost : 0) * effect.rate);
+        });
+        player.items = [];
+        if (effect.to === 'tickets') {
+          player.tickets += total;
+          this.log(`${player.name} 变卖全部道具，获得 ${total} 点券`, 'item');
+        } else {
+          player.money += total;
+          this.log(`${player.name} 变卖全部道具，获得 ¥${fmt(total)}`, 'money');
+          this.emitEvent('cash', { playerId: player.id, amount: total });
+        }
+        break;
+      }
+
+      case 'loseItem': {
+        const n = Math.min(effect.count, player.items.length);
+        for (let i = 0; i < n; i++) {
+          const k = randInt(player.items.length);
+          player.items.splice(k, 1);
+        }
+        this.log(`${player.name} 失去了 ${n} 个道具`, 'danger');
+        break;
+      }
+
+      case 'releaseStatus': {
+        const label = effect.status === 'jail' ? '监狱' : '医院';
+        this.activePlayers().forEach((o) => {
+          if (o.jailTurns > 0 && o.statusLabel === label) {
+            o.jailTurns = 0;
+            o.statusLabel = '';
+            this.log(`${o.name} ${label === '监狱' ? '立即出狱' : '立即出院'}`, 'system');
+            this.emitEvent('release', { playerId: o.id, label });
+          }
+        });
+        break;
+      }
+
+      case 'extendStatus': {
+        const label = effect.status === 'jail' ? '监狱' : '医院';
+        this.activePlayers().forEach((o) => {
+          if (o.jailTurns > 0 && o.statusLabel === label) {
+            const add = Math.max(1, effect.days - (o.skill === 'shortJail' ? 1 : 0));
+            o.jailTurns += add;
+            this.log(`${o.name} 的${label === '监狱' ? '刑期' : '住院时间'}延长 ${add} 天，共 ${o.jailTurns} 天`, 'danger');
+            this.emitEvent('status', { playerId: o.id, label, turns: o.jailTurns });
+          }
+        });
+        break;
+      }
+
+      case 'alienAttack': {
+        const built = this.propertyIndexes((st) => st.level > 0);
+        if (!built.length) break;
+        const idx = pick(built);
+        const tile = this.tiles()[idx];
+        const st = this.state.tileState[idx];
+        const owner = st.ownerId ? this.getPlayer(st.ownerId) : null;
+        st.ownerId = null;
+        st.level = 0;
+        st.blockade = null;
+        this.log(`👽 外星人夷平了「${tile.name}」${owner ? `（原业主 ${owner.name}）` : ''}`, 'danger');
+        this.activePlayers().forEach((o) => {
+          const raw = Math.abs(o.position - idx);
+          const dist = Math.min(raw, this.n() - raw);
+          if (dist <= effect.radius) this.setStatus(o, 'hospital', effect.days, false);
+        });
+        break;
+      }
+
+      case 'clearRandomBuilt': {
+        const built = this.propertyIndexes((st) => st.level > 0);
+        if (!built.length) break;
+        const idx = pick(built);
+        const tile = this.tiles()[idx];
+        const st = this.state.tileState[idx];
+        const owner = st.ownerId ? this.getPlayer(st.ownerId) : null;
+        st.ownerId = null;
+        st.level = 0;
+        st.blockade = null;
+        this.log(`👾 外星怪兽摧毁了「${tile.name}」${owner ? `（连地主 ${owner.name} 一起清空）` : ''}`, 'danger');
+        break;
+      }
+
+      case 'clearOwned': {
+        const owned = this.propertyIndexes((st) => st.ownerId);
+        if (!owned.length) break;
+        const idx = pick(owned);
+        const tile = this.tiles()[idx];
+        const st = this.state.tileState[idx];
+        const owner = this.getPlayer(st.ownerId);
+        st.ownerId = null;
+        st.level = 0;
+        st.blockade = null;
+        this.log(`🌊 山洪冲毁了「${tile.name}」，原业主 ${owner ? owner.name : ''} 失去该地块`, 'danger');
+        break;
+      }
+
+      case 'levelDownRandom': {
+        const built = this.propertyIndexes((st) => st.level > 0);
+        if (!built.length) break;
+        const idx = pick(built);
+        const st = this.state.tileState[idx];
+        st.level = Math.max(0, st.level - 1);
+        this.log(`「${this.tiles()[idx].name}」建筑降为 ${st.level} 级`, 'danger');
+        break;
+      }
+
+      case 'streetLevelDown': {
+        const built = this.propertyIndexes((st) => st.level > 0);
+        if (!built.length) break;
+        const idx = pick(built);
+        const tile = this.tiles()[idx];
+        const group = this.groupTiles()[tile.group] || [];
+        group.forEach((i) => {
+          const st = this.state.tileState[i];
+          if (st.level > 0) st.level -= 1;
+        });
+        this.log(`🌋 强烈地震：「${tile.name}」所在街区全部建筑降 1 级`, 'danger');
+        break;
+      }
+
+      case 'typhoon': {
+        const built = this.propertyIndexes((st) => st.level > 0);
+        if (!built.length) break;
+        const center = pick(built);
+        const n = this.n();
+        const hit = [];
+        for (let i = 0; i < n; i++) {
+          const t = this.tiles()[i];
+          if (t.type !== 'property') continue;
+          const st = this.state.tileState[i];
+          const raw = Math.abs(i - center);
+          const dist = Math.min(raw, n - raw);
+          if (dist <= effect.radius && st.level > 0) {
+            st.level -= 1;
+            hit.push(t.name);
+          }
+        }
+        this.log(`🌀 超级台风以「${this.tiles()[center].name}」为中心，${hit.join('、')} 建筑各降 1 级`, 'danger');
+        break;
+      }
+
+      case 'priceChange': {
+        const props = this.propertyIndexes();
+        if (!props.length) break;
+        const idx = pick(props);
+        const tile = this.tiles()[idx];
+        const st = this.state.tileState[idx];
+        const oldPrice = this.tilePriceAt(idx);
+        const newPrice = Math.max(100, Math.round(oldPrice * effect.factor));
+        st.price = newPrice;
+        const up = effect.factor >= 1;
+        this.log(`${up ? '📈' : '👻'} 「${tile.name}」地价${up ? '上涨' : '下跌'}至 ¥${fmt(newPrice)}（原 ¥${fmt(oldPrice)}）`, up ? 'money' : 'danger');
+        this.emitEvent('priceChange', { tileIndex: idx, price: newPrice, oldPrice, factor: effect.factor });
+        break;
+      }
+
+      case 'auctionLand': {
+        const unowned = this.propertyIndexes((st) => !st.ownerId);
+        if (!unowned.length) break;
+        const idx = pick(unowned);
+        const tile = this.tiles()[idx];
+        const st = this.state.tileState[idx];
+        const buyer = this.richestPlayer(this.activePlayers());
+        const price = Math.round(this.tilePriceAt(idx) * effect.factor);
+        if (buyer && buyer.money >= price) {
+          buyer.money -= price;
+          st.ownerId = buyer.id;
+          this.log(`🔨 公开拍卖：「${tile.name}」由 ${buyer.name} 以 ¥${fmt(price)} 竞得`, 'buy');
+          this.emitEvent('buy', { playerId: buyer.id, tileIndex: idx, price });
+        } else {
+          this.log(`🔨 公开拍卖：「${tile.name}」无人竞得，流拍`, 'system');
+        }
+        break;
+      }
+
+      case 'landlordMost': {
+        let winner = null;
+        let best = -1;
+        this.activePlayers().forEach((o) => {
+          const cnt = this.propertyIndexes((st) => st.ownerId === o.id).length;
+          if (cnt > best) { best = cnt; winner = o; }
+        });
+        if (winner) {
+          winner.money += effect.value;
+          this.log(`🏆 表扬第一大地主：${winner.name} 拥有 ${best} 处地产，获得 ¥${fmt(effect.value)} 奖金`, 'money');
+          this.emitEvent('cash', { playerId: winner.id, amount: effect.value });
+        }
+        break;
+      }
+
+      case 'landlordLeast': {
+        let winner = null;
+        let least = Infinity;
+        this.activePlayers().forEach((o) => {
+          const cnt = this.propertyIndexes((st) => st.ownerId === o.id).length;
+          if (cnt < least) { least = cnt; winner = o; }
+        });
+        if (winner) {
+          winner.money += effect.value;
+          this.log(`🎁 补助土地最少者：${winner.name} 仅有 ${least} 处地产，获得 ¥${fmt(effect.value)} 补助`, 'money');
+          this.emitEvent('cash', { playerId: winner.id, amount: effect.value });
+        }
+        break;
+      }
+
+      case 'richestGain': {
+        const target = this.richestPlayer(this.activePlayers());
+        if (target) {
+          target.money += effect.value;
+          this.log(`💹 ${target.name} 获得 ¥${fmt(effect.value)} 奖励`, 'money');
+          this.emitEvent('cash', { playerId: target.id, amount: effect.value });
+        }
+        break;
+      }
+
+      case 'richestPay': {
+        const target = this.richestPlayer(this.activePlayers());
+        if (target) {
+          const amt = Math.min(effect.value, Math.max(0, target.money));
+          target.money -= amt;
+          this.log(`🏭 ${target.name} 被罚款 ¥${fmt(amt)}`, 'danger');
+          if (amt) this.emitEvent('cash', { playerId: target.id, amount: -amt });
+          this.checkBankrupt(target);
+        }
+        break;
+      }
+
+      case 'richestJail': {
+        const target = this.richestPlayer(this.activePlayers());
+        if (target) {
+          this.log(`🚔 企业违法超贷：现金最多的 ${target.name} 被关进监狱`, 'danger');
+          this.setStatus(target, 'jail', effect.days, false);
+        }
+        break;
+      }
+
+      case 'ownerFine': {
+        const owned = this.propertyIndexes((st) => st.ownerId);
+        if (!owned.length) break;
+        const idx = pick(owned);
+        const tile = this.tiles()[idx];
+        const owner = this.getPlayer(this.state.tileState[idx].ownerId);
+        if (!owner || owner.bankrupt) break;
+        const amt = Math.min(effect.value, Math.max(0, owner.money));
+        owner.money -= amt;
+        this.log(`⛰️ 违规开发山坡地：${owner.name} 因「${tile.name}」被罚款 ¥${fmt(amt)}`, 'danger');
+        if (amt) this.emitEvent('cash', { playerId: owner.id, amount: -amt });
+        this.checkBankrupt(owner);
+        break;
+      }
+
+      case 'taxCash': {
+        let total = 0;
+        this.activePlayers().forEach((o) => {
+          const tax = Math.trunc(Math.max(0, o.money) * effect.rate);
+          if (tax > 0) { o.money -= tax; total += tax; }
+          this.checkBankrupt(o);
+        });
+        this.log(`🏛️ 全体玩家缴纳 ${Math.round(effect.rate * 100)}% 税金，合计 ¥${fmt(total)}`, 'danger');
+        break;
+      }
+
+      case 'taxProperty': {
+        let total = 0;
+        this.activePlayers().forEach((o) => {
+          let value = 0;
+          this.state.tileState.forEach((st, i) => {
+            if (st.ownerId === o.id) value += this.tilePriceAt(i) * (1 + st.level * HOUSE_COST_RATE);
+          });
+          const tax = Math.trunc(value * effect.rate);
+          if (tax > 0) { o.money -= tax; total += tax; }
+          this.checkBankrupt(o);
+        });
+        this.log(`🏠 全体玩家按地产总值缴纳 ${Math.round(effect.rate * 100)}% 地价税，合计 ¥${fmt(total)}`, 'danger');
+        break;
+      }
+
+      case 'dividend': {
+        let total = 0;
+        this.activePlayers().forEach((o) => {
+          const bonus = Math.trunc(Math.max(0, o.money) * effect.rate);
+          if (bonus > 0) { o.money += bonus; total += bonus; }
+        });
+        this.log(`💰 储金红利 ${Math.round(effect.rate * 100)}%：全体玩家共获得 ¥${fmt(total)}`, 'money');
+        break;
+      }
+
+      case 'singleSkip': {
+        const candidates = this.activePlayers();
+        if (!candidates.length) break;
+        const target = pick(candidates);
+        target.skipTurns += effect.turns;
+        this.log(`${target.name} 被停牌，暂停 ${effect.turns} 回合`, 'system');
+        this.emitEvent('skip', { playerId: target.id, turns: effect.turns });
+        break;
+      }
+
+      case 'singleResume': {
+        const candidates = this.activePlayers().filter((o) => o.skipTurns > 0);
+        if (!candidates.length) break;
+        const target = pick(candidates);
+        target.skipTurns = 0;
+        this.log(`${target.name} 恢复上市，可以正常行动`, 'system');
+        this.emitEvent('resume', { playerId: target.id });
+        break;
+      }
+
+      case 'allSkip': {
+        const list = this.activePlayers();
+        list.forEach((o) => { o.skipTurns += effect.turns; });
+        this.log(`⏸️ 所有玩家暂停 ${effect.turns} 回合`, 'system');
+        this.emitEvent('skipAll', { turns: effect.turns });
         break;
       }
 
@@ -579,19 +1087,19 @@ class Game {
         break;
 
       case 'allMoney':
-        alive.forEach((o) => {
+        this.activePlayers().forEach((o) => {
           o.money += effect.value;
           this.checkBankrupt(o);
         });
-        if (effect.value > 0) this.emitEvent('cashAll', { amount: effect.value });
+        if (effect.value !== 0) this.emitEvent('cashAll', { amount: effect.value });
         break;
 
       case 'allTickets':
-        alive.forEach((o) => { o.tickets += effect.value; });
+        this.activePlayers().forEach((o) => { o.tickets += effect.value; });
         break;
 
       case 'allMoneyAndTickets':
-        alive.forEach((o) => {
+        this.activePlayers().forEach((o) => {
           o.money += effect.money;
           o.tickets += effect.tickets;
           this.checkBankrupt(o);
@@ -655,7 +1163,7 @@ class Game {
     if (!this.ownsFullGroup(player, tile.group)) return { ok: false, msg: '需要先集齐同色区的全部土地' };
 
     // 约翰乔：建造费用 8 折
-    const baseCost = Math.round(tile.price * HOUSE_COST_RATE);
+    const baseCost = Math.round(this.tilePriceAt(tileIndex) * HOUSE_COST_RATE);
     const cost = Math.round(baseCost * (player.skill === 'buildDiscount' ? 0.8 : 1));
     if (player.money < cost) return { ok: false, msg: '资金不足' };
     player.money -= cost;
@@ -785,7 +1293,7 @@ class Game {
     this.state = this.freshState();
     if (MAPS[keepMapId]) {
       this.state.mapId = keepMapId;
-      this.state.tileState = this.tiles().map(() => ({ ownerId: null, level: 0, blockade: null }));
+      this.state.tileState = makeTileStates(this.tiles());
     }
     this.state.winMoney = keepWinMoney;
     this.state.diceCount = DICE_OPTIONS.includes(keepDiceCount) ? keepDiceCount : DEFAULT_DICE;
