@@ -540,7 +540,15 @@ class Game {
     this.checkWin();
     if (this.state.phase !== 'over') {
       this.resolveLanding(p, 0);
-      if (this.state.phase === 'roll') this.state.phase = 'end';
+      if (this.state.phase !== 'over') {
+        // 进入监狱或住院：立即结束本回合，直接轮到下一位玩家
+        if (p.jailTurns > 0 && (p.statusLabel === '监狱' || p.statusLabel === '医院')) {
+          this.log(`${p.name} ${p.statusLabel === '监狱' ? '入狱' : '住院'}，立即结束回合`, 'system');
+          this.advance();
+        } else if (this.state.phase === 'roll') {
+          this.state.phase = 'end';
+        }
+      }
     }
     this.broadcast();
     return { ok: true };
