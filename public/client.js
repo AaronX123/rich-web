@@ -705,6 +705,10 @@
     const used = state.players.map((p) => p.characterId);
 
     if (!me) {
+      // 重新渲染前记录输入焦点与光标位置，避免其他玩家加入时打断输入
+      const prevInput = $('#nameInput');
+      const wasFocused = prevInput && document.activeElement === prevInput;
+      const caret = wasFocused ? prevInput.selectionStart : null;
       layer.innerHTML = `<div class="lobby">
         <h1>🎲 大富翁</h1>
         <div class="subtitle">输入昵称、选择角色，加入房间</div>
@@ -722,6 +726,16 @@
         <button class="btn btn-primary lobby-btn" data-action="join">加入房间 →</button>
         <div class="room-tip" style="margin-top:12px">房主在安卓手机上启动服务器后，其他玩家连接同一热点，用浏览器打开 <b>http://房主IP:3000</b></div>
       </div>`;
+      if (wasFocused) {
+        const nextInput = $('#nameInput');
+        if (nextInput) {
+          nextInput.focus();
+          if (caret !== null) {
+            const pos = Math.min(caret, nextInput.value.length);
+            try { nextInput.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+          }
+        }
+      }
       return;
     }
 
@@ -1123,6 +1137,14 @@
 
     switch (action) {
       case 'selectChar':
+        // 保留已输入的昵称，避免重新渲染时被重置
+        {
+          const input = $('#nameInput');
+          if (input) {
+            ui.name = input.value;
+            try { localStorage.setItem('richName', ui.name); } catch (err) { /* ignore */ }
+          }
+        }
         ui.char = target.dataset.char;
         renderLobby();
         break;
@@ -1241,6 +1263,12 @@
     if (!ui.tileInfo) return;
     if (ev.target.closest('#tileInfoCard') || ev.target.closest('[data-action="inspectTile"]')) return;
     closeTileInfo();
+  });
+  // 昵称输入实时同步到 ui.name，避免重新渲染或切换角色时丢失
+  document.addEventListener('input', (ev) => {
+    if (ev.target && ev.target.id === 'nameInput') {
+      ui.name = ev.target.value;
+    }
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && ui.tileInfo) closeTileInfo();
