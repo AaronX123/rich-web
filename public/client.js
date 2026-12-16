@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
+  // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
+  const CLIENT_VERSION = '20261216b';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -112,6 +115,11 @@
     startSalary: 3000, startMoney: 20000, startTickets: 30, maxTurns: 200,
     maxHouse: 5, houseCostRate: 0.5, rentRates: RENT_RATES,
     minWinMoney: 30000, maxWinMoney: 999999999, defaultDice: 2,
+    minStartMoney: 10000, maxStartMoney: 200000,
+    startMoneyOptions: [10000, 20000, 30000, 50000, 100000],
+    minStartSalary: 0, maxStartSalary: 50000,
+    startSalaryOptions: [1000, 2000, 3000, 5000, 10000],
+    richStartBonus: 8000, startSalaryBonus: 1500,
   };
   const DEFAULT_DICE_OPTIONS = [1, 2, 3];
   // 服务端未下发时的兜底胜利条件选项
@@ -136,6 +144,18 @@
   function diceCountOf() {
     const n = state && Number(state.diceCount);
     return DEFAULT_DICE_OPTIONS.includes(n) ? n : (rules().defaultDice || 2);
+  }
+  // 当前初始资金（大厅可设置）
+  function startMoneyOf() {
+    const n = state && Number(state.startMoney);
+    return (Number.isFinite(n) && n >= 0) ? n : (rules().startMoney || 20000);
+  }
+  // 当前经过起点工资（大厅可设置，允许为 0）
+  function startSalaryOf() {
+    const raw = state ? state.startSalary : undefined;
+    const n = Number(raw);
+    return (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) && n >= 0)
+      ? n : (rules().startSalary != null ? rules().startSalary : 3000);
   }
   function ownerOf(idx) {
     const st = state.tileState[idx];
@@ -171,8 +191,9 @@
     switch (t.type) {
       case 'start':
         desc = '经过或停留在起点时领取工资，补充资金。';
-        rows.push(['基础工资', money(R.startSalary)]);
-        rows.push(['阿土伯', '额外 +¥1,500']);
+        rows.push(['基础工资', money(startSalaryOf())]);
+        rows.push(['阿土伯', `额外 +${money(R.startSalaryBonus != null ? R.startSalaryBonus : 1500)}`]);
+        rows.push(['初始资金', money(startMoneyOf())]);
         break;
       case 'fate':
         desc = '抽一张命运卡，效果随机：可能获得奖金、被罚款、被传送、入狱或住院等。';
@@ -469,10 +490,11 @@
     board.appendChild(fly);
     // 先让浏览器确认初始位置，再开始逐格移动，保证第一段也有过渡动画
     fly.getBoundingClientRect();
-    await sleep(30);
+    await sleep(45);
 
     // 传送（入狱、住院、飞弹、免费旅行）直接滑向目标格；普通移动逐个地块前进
-    const stepMs = teleport ? 420 : (path.length <= 6 ? 165 : path.length <= 12 ? 130 : 110);
+    // 短距离（1~2 颗骰子）每格稍慢一点，让移动过程看得更清楚
+    const stepMs = teleport ? 420 : (path.length <= 4 ? 230 : path.length <= 8 ? 170 : path.length <= 13 ? 130 : 110);
     for (let i = 1; i < route.length; i++) {
       const c = tileCenter(route[i]);
       fly.style.transform = `translate(${c.x}px, ${c.y}px)`;
@@ -608,7 +630,7 @@
       <div class="status-line ${cls}">${status}</div>
       <div class="main-actions">${actions}</div>
       ${quick}
-      <div class="center-sub">经过起点领取工资 · 每回合掷 ${diceCount} 颗骰子 · ${Number(state.winMoney) > 0
+      <div class="center-sub">初始资金 ${money(startMoneyOf())} · 经过起点工资 ${money(startSalaryOf())} · 每回合掷 ${diceCount} 颗骰子 · ${Number(state.winMoney) > 0
         ? `率先拥有 ${money(state.winMoney)} 资金即获胜`
         : '集齐同色区租金翻倍'}</div>
     `;
@@ -796,6 +818,14 @@
       </div>`).join('') + customWinCard;
     const diceOptions = (state.config && state.config.diceOptions) || DEFAULT_DICE_OPTIONS;
     const diceCount = diceCountOf();
+    const startMoney = startMoneyOf();
+    const startSalary = startSalaryOf();
+    const startMoneyOptions = R.startMoneyOptions || DEFAULT_RULES.startMoneyOptions;
+    const startSalaryOptions = R.startSalaryOptions || DEFAULT_RULES.startSalaryOptions;
+    const startMoneyPreset = startMoneyOptions.includes(startMoney);
+    const startSalaryPreset = startSalaryOptions.includes(startSalary);
+    const richBonus = R.richStartBonus != null ? R.richStartBonus : 8000;
+    const salaryBonus = R.startSalaryBonus != null ? R.startSalaryBonus : 1500;
     layer.innerHTML = `<div class="lobby">
       <h1>🏠 游戏大厅</h1>
       <div class="subtitle">等待玩家加入，房主点击开始</div>
@@ -818,6 +848,34 @@
           ${diceCount === n ? '<div class="dice-option__check">✓</div>' : ''}
         </div>`).join('')}
       </div>
+      <div class="field-label" style="margin-top:14px">${isHost ? '初始资金（点击选择）' : `本局初始资金：每位玩家 ${money(startMoney)}`}</div>
+      ${isHost ? `
+      <div class="chip-row">
+        ${startMoneyOptions.map((v) => `<button type="button" class="chip ${startMoney === v ? 'selected' : ''}"
+             data-action="selectStartMoney" data-amount="${v}">${money(v)}</button>`).join('')}
+      </div>
+      <div class="win-custom">
+        <input id="startMoneyInput" class="win-custom__input" type="number" inputmode="numeric"
+               min="${R.minStartMoney}" max="${R.maxStartMoney}" step="1000"
+               placeholder="自定义初始资金（${money(R.minStartMoney)} ~ ${money(R.maxStartMoney)}）"
+               value="${startMoneyPreset ? '' : startMoney}">
+        <button type="button" class="btn btn-sm btn-gold" data-action="setStartMoneyCustom">应用</button>
+      </div>
+      <div class="room-tip" style="margin-top:6px">钱夫人技能额外 +${money(richBonus)}；初始资金不能高于胜利目标</div>` : ''}
+      <div class="field-label" style="margin-top:14px">${isHost ? '经过起点工资（点击选择）' : `本局经过起点工资：${money(startSalary)}`}</div>
+      ${isHost ? `
+      <div class="chip-row">
+        ${startSalaryOptions.map((v) => `<button type="button" class="chip ${startSalary === v ? 'selected' : ''}"
+             data-action="selectStartSalary" data-amount="${v}">${money(v)}</button>`).join('')}
+      </div>
+      <div class="win-custom">
+        <input id="startSalaryInput" class="win-custom__input" type="number" inputmode="numeric"
+               min="${R.minStartSalary}" max="${R.maxStartSalary}" step="500"
+               placeholder="自定义工资（${money(R.minStartSalary)} ~ ${money(R.maxStartSalary)}，0 = 不发工资）"
+               value="${startSalaryPreset ? '' : startSalary}">
+        <button type="button" class="btn btn-sm btn-gold" data-action="setStartSalaryCustom">应用</button>
+      </div>
+      <div class="room-tip" style="margin-top:6px">阿土伯技能额外 +${money(salaryBonus)}</div>` : ''}
       <div class="field-label" style="margin-top:14px">房间玩家</div>
       <div class="room-players">
         ${state.players.map((p, i) => `<div class="room-player">
@@ -1149,6 +1207,12 @@
         case 'diceRule':
           toast(`🎲 每回合掷 ${e.diceCount} 颗骰子`);
           break;
+        case 'startMoneyRule':
+          toast(`💰 初始资金：每位玩家 ${money(e.startMoney)} 起`);
+          break;
+        case 'startSalaryRule':
+          toast(`🏁 经过起点工资：${money(e.startSalary)}`);
+          break;
         default:
           break;
       }
@@ -1191,6 +1255,44 @@
       case 'selectDice':
         act('setDiceCount', Number(target.dataset.count));
         break;
+      case 'selectStartMoney':
+        act('setStartMoney', Number(target.dataset.amount));
+        break;
+      case 'setStartMoneyCustom': {
+        const input = $('#startMoneyInput');
+        const R = rules();
+        const raw = input ? input.value.trim() : '';
+        const val = Math.floor(Number(raw));
+        if (!raw || !Number.isFinite(val) || raw !== String(val)) {
+          toast('请输入整数金额', true);
+          return;
+        }
+        if (val < R.minStartMoney || val > R.maxStartMoney) {
+          toast(`初始资金需在 ${money(R.minStartMoney)} ~ ${money(R.maxStartMoney)} 之间`, true);
+          return;
+        }
+        act('setStartMoney', val);
+        break;
+      }
+      case 'selectStartSalary':
+        act('setStartSalary', Number(target.dataset.amount));
+        break;
+      case 'setStartSalaryCustom': {
+        const input = $('#startSalaryInput');
+        const R = rules();
+        const raw = input ? input.value.trim() : '';
+        const val = Math.floor(Number(raw));
+        if (!raw || !Number.isFinite(val) || raw !== String(val)) {
+          toast('请输入整数金额', true);
+          return;
+        }
+        if (val < R.minStartSalary || val > R.maxStartSalary) {
+          toast(`经过起点工资需在 ${money(R.minStartSalary)} ~ ${money(R.maxStartSalary)} 之间`, true);
+          return;
+        }
+        act('setStartSalary', val);
+        break;
+      }
       case 'setWinCustom': {
         const input = $('#winCustomInput');
         const R = rules();
@@ -1324,6 +1426,18 @@
   });
 
   socket.on('state', (next) => {
+    // 浏览器缓存了旧版客户端时，用资源版本号强制刷新一次拿到新脚本
+    const serverVer = next && next.config && next.config.assetVersion;
+    if (serverVer && serverVer !== CLIENT_VERSION) {
+      try {
+        const key = 'richReloadVer';
+        if (sessionStorage.getItem(key) !== serverVer) {
+          sessionStorage.setItem(key, serverVer);
+          location.reload();
+          return;
+        }
+      } catch (err) { /* 忽略隐私模式下的存储错误 */ }
+    }
     state = next;
     if (!myId) myId = socket.id;
     processEvents(next);

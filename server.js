@@ -51,6 +51,14 @@ io.on('connection', (socket) => {
     reply(cb, game.setDiceCount(count, socket.id));
   });
 
+  socket.on('setStartMoney', (amount, cb) => {
+    reply(cb, game.setStartMoney(amount, socket.id));
+  });
+
+  socket.on('setStartSalary', (amount, cb) => {
+    reply(cb, game.setStartSalary(amount, socket.id));
+  });
+
   socket.on('startGame', (arg, cb) => {
     // 兼容两种调用：startGame(cb) 与 startGame(null, cb)
     const callback = typeof arg === 'function' ? arg : cb;

@@ -8,10 +8,22 @@ const START_SALARY = 3000;   // 经过起点工资
 const MAX_TURNS = 200;       // 回合上限（到达后按总资产决胜）
 const MAX_HOUSE = 5;         // 地产最高等级
 const HOUSE_COST_RATE = 0.5; // 每级建造费用 = 地价 * 该系数
-const MIN_WIN_MONEY = 30000; // 自定义资金胜利目标的下限（需高于最高初始资金 28000）
+const MIN_WIN_MONEY = 30000; // 自定义资金胜利目标的下限
 const MAX_WIN_MONEY = 999999999;
 const DICE_OPTIONS = [1, 2, 3]; // 大厅可选的每回合骰子数量
 const DEFAULT_DICE = 2;         // 默认 2 颗骰子
+
+// 大厅可设置的初始资金与经过起点工资
+const MIN_START_MONEY = 10000;     // 初始资金下限
+const MAX_START_MONEY = 200000;    // 初始资金上限
+const START_MONEY_OPTIONS = [10000, 20000, 30000, 50000, 100000];
+const MIN_START_SALARY = 0;        // 经过起点工资下限（0 = 无工资）
+const MAX_START_SALARY = 50000;    // 经过起点工资上限
+const START_SALARY_OPTIONS = [1000, 2000, 3000, 5000, 10000];
+const RICH_START_BONUS = 8000;     // 钱夫人技能：初始资金额外加成
+const START_SALARY_BONUS = 1500;   // 阿土伯技能：经过起点额外工资
+// 资源版本号：客户端脚本/样式引用与服务器状态不一致时，浏览器会自动刷新拿新版本
+const ASSET_VERSION = '20261216b';
 
 // 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
 const WIN_CONDITIONS = [
@@ -321,6 +333,7 @@ const ITEMS = [
 
 // 发送给浏览器的只读配置
 const CLIENT_CONFIG = {
+  assetVersion: ASSET_VERSION,
   characters: CHARACTERS.map(({ id, name, emoji, color, desc, avatar }) => ({ id, name, emoji, color, desc, avatar })),
   items: ITEMS.map(({ id, name, icon, cost, target, desc }) => ({ id, name, icon, cost, target, desc })),
   maps: MAP_LIST,
@@ -337,12 +350,23 @@ const CLIENT_CONFIG = {
     minWinMoney: MIN_WIN_MONEY,
     maxWinMoney: MAX_WIN_MONEY,
     defaultDice: DEFAULT_DICE,
+    minStartMoney: MIN_START_MONEY,
+    maxStartMoney: MAX_START_MONEY,
+    startMoneyOptions: START_MONEY_OPTIONS,
+    minStartSalary: MIN_START_SALARY,
+    maxStartSalary: MAX_START_SALARY,
+    startSalaryOptions: START_SALARY_OPTIONS,
+    richStartBonus: RICH_START_BONUS,
+    startSalaryBonus: START_SALARY_BONUS,
   },
 };
 
 module.exports = {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
   MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS, DICE_OPTIONS, DEFAULT_DICE,
+  MIN_START_MONEY, MAX_START_MONEY, START_MONEY_OPTIONS,
+  MIN_START_SALARY, MAX_START_SALARY, START_SALARY_OPTIONS,
+  RICH_START_BONUS, START_SALARY_BONUS, ASSET_VERSION,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 };

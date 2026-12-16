@@ -4,6 +4,8 @@
 const {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
   MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS, DICE_OPTIONS, DEFAULT_DICE,
+  MIN_START_MONEY, MAX_START_MONEY, MIN_START_SALARY, MAX_START_SALARY,
+  RICH_START_BONUS, START_SALARY_BONUS,
   CHARACTERS, TILES, GROUP_TILES, FATE_CARDS, NEWS_CARDS, ITEMS, CLIENT_CONFIG,
   MAPS, MAP_LIST, DEFAULT_MAP, getMap,
 } = require('./config');
@@ -28,6 +30,8 @@ class Game {
       mapId: DEFAULT_MAP,        // 当前地图（大厅内房主可切换）
       winMoney: 0,               // 胜利条件：资金率先达到该数值即获胜；0 = 标准模式（大厅内房主可设置）
       diceCount: DEFAULT_DICE,   // 每回合骰子数量 1~3（大厅内房主可设置）
+      startMoney: START_MONEY,   // 初始资金（大厅内房主可设置）
+      startSalary: START_SALARY, // 经过起点工资（大厅内房主可设置）
       players: [],
       tileState: makeTileStates(getMap(DEFAULT_MAP).tiles),
       currentIndex: 0,
@@ -102,7 +106,14 @@ class Game {
   }
 
   salaryFor(player) {
-    return START_SALARY + (player.skill === 'startBonus' ? 1500 : 0);
+    const base = Number.isFinite(Number(this.state.startSalary)) ? Number(this.state.startSalary) : START_SALARY;
+    return base + (player.skill === 'startBonus' ? START_SALARY_BONUS : 0);
+  }
+
+  // 玩家初始资金（含钱夫人技能加成）
+  initialMoneyFor(skill) {
+    const base = Number.isFinite(Number(this.state.startMoney)) ? Number(this.state.startMoney) : START_MONEY;
+    return base + (skill === 'richStart' ? RICH_START_BONUS : 0);
   }
 
   transfer(from, to, amount) {
@@ -136,6 +147,10 @@ class Game {
     if (value !== 0 && (value < MIN_WIN_MONEY || value > MAX_WIN_MONEY)) {
       return { ok: false, msg: `目标资金需在 ¥${fmt(MIN_WIN_MONEY)} ~ ¥${fmt(MAX_WIN_MONEY)} 之间` };
     }
+    const maxStart = this.initialMoneyFor('richStart');
+    if (value > 0 && value <= maxStart) {
+      return { ok: false, msg: `目标资金需高于最高初始资金 ¥${fmt(maxStart)}（含钱夫人加成）` };
+    }
     if (this.state.winMoney === value) return { ok: true };
 
     this.state.winMoney = value;
@@ -165,6 +180,57 @@ class Game {
     return { ok: true };
   }
 
+  // 大厅内由房主设置初始资金
+  setStartMoney(amount, hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏开始后不能修改初始资金' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以设置初始资金' };
+    const raw = Number(amount);
+    const value = Math.floor(raw);
+    if (amount === '' || amount === null || amount === undefined || !Number.isFinite(raw) || raw !== value) {
+      return { ok: false, msg: '金额格式不正确' };
+    }
+    if (value < MIN_START_MONEY || value > MAX_START_MONEY) {
+      return { ok: false, msg: `初始资金需在 ¥${fmt(MIN_START_MONEY)} ~ ¥${fmt(MAX_START_MONEY)} 之间` };
+    }
+    if (this.state.winMoney > 0 && value + RICH_START_BONUS >= this.state.winMoney) {
+      return { ok: false, msg: `初始资金（含角色加成最高 ¥${fmt(value + RICH_START_BONUS)}）需低于胜利目标 ¥${fmt(this.state.winMoney)}` };
+    }
+    if (this.state.startMoney === value) return { ok: true };
+
+    this.state.startMoney = value;
+    this.state.players.forEach((p) => { p.money = this.initialMoneyFor(p.skill); });
+    this.log(`房主设置初始资金：每位玩家 ¥${fmt(value)}（钱夫人额外 +¥${fmt(RICH_START_BONUS)}）`, 'system');
+    this.emitEvent('startMoneyRule', { startMoney: value });
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // 大厅内由房主设置经过起点的工资
+  setStartSalary(amount, hostId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏开始后不能修改经过起点工资' };
+    if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以设置经过起点工资' };
+    const raw = Number(amount);
+    const value = Math.floor(raw);
+    if (amount === '' || amount === null || amount === undefined || !Number.isFinite(raw) || raw !== value) {
+      return { ok: false, msg: '金额格式不正确' };
+    }
+    if (value < MIN_START_SALARY || value > MAX_START_SALARY) {
+      return { ok: false, msg: `经过起点工资需在 ¥${fmt(MIN_START_SALARY)} ~ ¥${fmt(MAX_START_SALARY)} 之间` };
+    }
+    if (this.state.startSalary === value) return { ok: true };
+
+    this.state.startSalary = value;
+    this.log(
+      value > 0
+        ? `房主设置经过起点工资：每次 ¥${fmt(value)}（阿土伯额外 +¥${fmt(START_SALARY_BONUS)}）`
+        : '房主设置经过起点工资：¥0（经过起点不再发工资）',
+      'system',
+    );
+    this.emitEvent('startSalaryRule', { startSalary: value });
+    this.broadcast();
+    return { ok: true };
+  }
+
   addPlayer(id, name, characterId) {
     if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已经开始，无法加入' };
     if (this.state.players.length >= 6) return { ok: false, msg: '房间已满（最多 6 人）' };
@@ -186,7 +252,7 @@ class Game {
       color: character.color,
       skill: character.skill,
       skillDesc: character.desc,
-      money: START_MONEY + (character.skill === 'richStart' ? 8000 : 0),
+      money: this.initialMoneyFor(character.skill),
       tickets: START_TICKETS,
       position: 0,
       items: [],
@@ -240,6 +306,8 @@ class Game {
     const keepMapId = this.state.mapId;
     const keepWinMoney = this.state.winMoney;
     const keepDiceCount = this.state.diceCount;
+    const keepStartMoney = this.state.startMoney;
+    const keepStartSalary = this.state.startSalary;
     const players = keepPlayers
       ? this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }))
       : [];
@@ -251,6 +319,11 @@ class Game {
     }
     this.state.winMoney = keepWinMoney;
     this.state.diceCount = DICE_OPTIONS.includes(keepDiceCount) ? keepDiceCount : DEFAULT_DICE;
+    this.state.startMoney = (Number.isFinite(keepStartMoney) && keepStartMoney >= MIN_START_MONEY && keepStartMoney <= MAX_START_MONEY)
+      ? keepStartMoney : START_MONEY;
+    this.state.startSalary = (Number.isFinite(keepStartSalary) && keepStartSalary >= MIN_START_SALARY && keepStartSalary <= MAX_START_SALARY)
+      ? keepStartSalary : START_SALARY;
+    if (this.state.winMoney > 0 && this.state.winMoney <= this.initialMoneyFor('richStart')) this.state.winMoney = 0;
     players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
   }
 
@@ -259,13 +332,22 @@ class Game {
     if (hostId !== this.hostId) return { ok: false, msg: '只有房主可以开始游戏' };
     if (this.state.players.length < 2) return { ok: false, msg: '至少需要 2 名玩家' };
 
-    this.state.players.forEach((p) => { p.position = 0; });
+    this.state.players.forEach((p) => {
+      p.position = 0;
+      p.money = this.initialMoneyFor(p.skill);
+      p.tickets = START_TICKETS;
+    });
     this.state.phase = 'roll';
     this.state.currentIndex = 0;
     this.state.turn = 1;
     this.state.pending = null;
     this.initDecks();
     this.log('🎲 游戏开始！由房主先掷骰子。', 'system');
+    this.log(
+      `本局设置：初始资金 ¥${fmt(this.state.startMoney)} · 经过起点工资 ¥${fmt(this.state.startSalary)} · 每回合 ${this.state.diceCount} 颗骰子`
+      + (this.state.winMoney > 0 ? ` · 目标 ¥${fmt(this.state.winMoney)}` : ' · 标准模式'),
+      'system',
+    );
     this.emitEvent('gameStart', {});
     this.broadcast();
     return { ok: true };
@@ -1332,6 +1414,7 @@ class Game {
     if (this.state.diceCount !== DEFAULT_DICE) {
       this.log(`本局骰子数量：每回合掷 ${this.state.diceCount} 颗骰子`, 'system');
     }
+    this.log(`本局初始资金：每位玩家 ¥${fmt(this.state.startMoney)} · 经过起点工资 ¥${fmt(this.state.startSalary)}`, 'system');
     this.broadcast();
     return { ok: true };
   }

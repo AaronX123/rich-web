@@ -350,6 +350,17 @@ input { font-family: inherit; }
 .win-custom .btn { white-space: nowrap; }
 @media (max-width: 560px) { .win-grid { grid-template-columns: 1fr 1fr; } }
 
+/* ---------- 大厅资金设置（初始资金 / 过起点工资） ---------- */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 2px solid var(--line); border-radius: 999px;
+  padding: 6px 13px; font-size: 13px; font-weight: 800; color: var(--ink);
+  background: #fffefa; box-shadow: none;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.chip:hover { transform: translateY(-1px); border-color: #e6c47a; }
+.chip.selected { border-color: var(--accent2); background: #fef5e7; color: #8a5a00; }
+
 /* ---------- 大厅骰子数量选择 ---------- */
 .dice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dice-option {
