@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216d';
+  const CLIENT_VERSION = '20261216e';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -121,7 +121,7 @@
   // ---------- 地块详情（点击地块，查看进入后的影响） ----------
   const RENT_RATES = [0.1, 0.5, 1.0, 1.5, 2.0, 3.0];
   const DEFAULT_RULES = {
-    startSalary: 3000, startMoney: 20000, startTickets: 30, maxTurns: 200,
+    startSalary: 10000, startMoney: 50000, startTickets: 30, maxTurns: 200,
     maxHouse: 5, houseCostRate: 0.5, rentRates: RENT_RATES,
     minWinMoney: 30000, maxWinMoney: 999999999, defaultDice: 2,
     minStartMoney: 10000, maxStartMoney: 200000,
@@ -157,14 +157,14 @@
   // 当前初始资金（大厅可设置）
   function startMoneyOf() {
     const n = state && Number(state.startMoney);
-    return (Number.isFinite(n) && n >= 0) ? n : (rules().startMoney || 20000);
+    return (Number.isFinite(n) && n >= 0) ? n : (rules().startMoney || 50000);
   }
   // 当前经过起点工资（大厅可设置，允许为 0）
   function startSalaryOf() {
     const raw = state ? state.startSalary : undefined;
     const n = Number(raw);
     return (raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) && n >= 0)
-      ? n : (rules().startSalary != null ? rules().startSalary : 3000);
+      ? n : (rules().startSalary != null ? rules().startSalary : 10000);
   }
   function ownerOf(idx) {
     const st = state.tileState[idx];
