@@ -570,10 +570,16 @@ class Game {
       case 'property': {
         if (!st.ownerId) {
           const price = Math.round(this.tilePriceAt(idx) * (player.skill === 'landDiscount' ? 0.8 : 1));
-          this.state.pending = { type: 'buy', playerId: player.id, tileIndex: idx, price };
-          this.state.phase = 'decision';
-          this.emitEvent('promptBuy', { playerId: player.id, tileIndex: idx, price });
-          this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}`, 'system');
+          if (player.money < price) {
+            // 资金不足时不弹购买决策，直接提示无法购买
+            this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}，但资金不足（现有 ¥${fmt(player.money)}），无法购买`, 'system');
+            this.emitEvent('buyDenied', { playerId: player.id, tileIndex: idx, price, money: player.money });
+          } else {
+            this.state.pending = { type: 'buy', playerId: player.id, tileIndex: idx, price };
+            this.state.phase = 'decision';
+            this.emitEvent('promptBuy', { playerId: player.id, tileIndex: idx, price });
+            this.log(`${player.name} 看中了「${tile.name}」，售价 ¥${fmt(price)}`, 'system');
+          }
         } else if (st.ownerId === player.id) {
           // 踩到自己的土地：询问是否建造（不再要求集齐同色区）
           if (st.level >= MAX_HOUSE) {

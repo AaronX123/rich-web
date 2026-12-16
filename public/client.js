@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216e';
+  const CLIENT_VERSION = '20261216f';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -1177,6 +1177,15 @@
             showNotice('🛑', `${whoA} 触发 ${whoB} 的路障，赔付 ${amount}`);
           } else {
             showNotice('💸', `${whoA} 向 ${whoB} 支付「${tile ? esc(tile.name) : ''}」租金 ${amount}`);
+          }
+          break;
+        }
+        case 'buyDenied': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          const tile = tileAt(e.tileIndex);
+          if (p && tile) {
+            showNotice('💸', `<b style="color:${p.color}">${esc(p.name)}</b> 看中「${esc(tile.name)}」（${money(e.price)}），但资金不足，无法购买`, 'bad');
+            if (e.playerId === myId) toast(`💸 资金不足，无法购买「${esc(tile.name)}」（需 ${money(e.price)}）`, true);
           }
           break;
         }
