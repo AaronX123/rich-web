@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fc0ef"/><stop offset="1" stop-color="#dff5ff"/></linearGradient>
+<linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f8fc9"/><stop offset="1" stop-color="#7cc8ec"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="50" cy="13" r="6" fill="#ffe27a"/>
+<rect y="36" width="64" height="28" fill="url(#sea)"/>
+<path d="M0 40q9 2 18 0t18 0 18 0 10 0" stroke="#d9f3ff" stroke-width="1.2" fill="none" opacity=".7"/>
+<path d="M0 50q11 2 22 0t22 0 20 0" stroke="#d9f3ff" stroke-width="1.2" fill="none" opacity=".55"/>
+<!-- 跨海大桥 -->
+<g fill="#e8eef5"><rect x="14" y="22" width="3" height="15"/><rect x="47" y="22" width="3" height="15"/></g>
+<rect y="36" width="64" height="2.6" fill="#eef3f9"/>
+<path d="M0 36Q7 25 15.5 22Q32 35 47.5 22Q56 25 64 36" fill="none" stroke="#f4f8fc" stroke-width="1.5"/>
+<g stroke="#c9d9e8" stroke-width=".9"><path d="M8 36V30M22 36V27M32 36V28M41 36V27M56 36V30"/></g>
+<!-- 海鸥 -->
+<g stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round">
+<path d="M8 14q3-3 5.5 0q2.5-3 5.5 0"/><path d="M24 9q2.4-2.4 4.4 0q2-2.4 4.4 0"/><path d="M58 18q2.4-2.4 4.4 0q2-2.4 4.4 0"/>
+</g>
+<!-- 帆船 -->
+<g transform="translate(10 42)">
+<path d="M6 8L6 -6L-3 8z" fill="#fff"/><path d="M8 8L8 -3L15 8z" fill="#ffe0a3"/>
+<path d="M-5 8h22l-3 4H-2z" fill="#8b5a2b"/>
+<rect x="6.5" y="-8" width="1.4" height="16" fill="#8b5a2b"/>
+</g>
+<g opacity=".35" fill="#fff"><ellipse cx="18" cy="58" rx="9" ry="2"/></g>
+</svg>

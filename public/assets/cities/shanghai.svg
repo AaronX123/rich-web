@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5fc4"/><stop offset=".55" stop-color="#b96bc4"/><stop offset="1" stop-color="#ffb787"/></linearGradient>
+<radialGradient id="ball" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ff9cc2"/><stop offset="1" stop-color="#c2296a"/></radialGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<g fill="#fff" opacity=".65"><circle cx="10" cy="10" r="1"/><circle cx="50" cy="8" r="1.2"/><circle cx="56" cy="18" r=".9"/><circle cx="20" cy="6" r=".8"/></g>
+<!-- 城市剪影 -->
+<path d="M0 64V54h6v-8h5v8h5v-5h5v5h4V36h3v18h4v-6h5v6h5v-4h4v4h6v-8h5v8h6v4H0z" fill="#2b2f5e" opacity=".7"/>
+<g fill="#ffd98a" opacity=".75"><rect x="10" y="49" width="1.4" height="1.8"/><rect x="13" y="52" width="1.4" height="1.8"/><rect x="44" y="54" width="1.4" height="1.8"/><rect x="55" y="51" width="1.4" height="1.8"/></g>
+<!-- 东方明珠 -->
+<g stroke="#e8eef7" stroke-width="2.8" fill="none" stroke-linecap="round">
+<path d="M20 60L28.5 44M44 60L35.5 44M32 60V45"/>
+</g>
+<circle cx="22.5" cy="52" r="2.3" fill="url(#ball)"/><circle cx="41.5" cy="52" r="2.3" fill="url(#ball)"/>
+<!-- 下球 -->
+<circle cx="32" cy="39.5" r="9.3" fill="url(#ball)"/>
+<path d="M23.6 36.2q8.4 3.4 16.8 0M25 42.6q7 3 14 0" stroke="#ffd1e2" stroke-width=".9" fill="none" opacity=".7"/>
+<ellipse cx="29" cy="36" rx="2.4" ry="1.5" fill="#fff" opacity=".55" transform="rotate(-25 29 36)"/>
+<!-- 中段 -->
+<rect x="30.2" y="26" width="3.6" height="10" fill="#eef2fa"/>
+<path d="M29.2 28.5h5.6M29.5 31h5" stroke="#c7d2e6" stroke-width=".7"/>
+<!-- 上球 -->
+<circle cx="32" cy="21.5" r="5.7" fill="url(#ball)"/>
+<ellipse cx="30" cy="19.5" rx="1.7" ry="1.1" fill="#fff" opacity=".55" transform="rotate(-25 30 19.5)"/>
+<!-- 塔顶 -->
+<rect x="30.6" y="10.5" width="2.8" height="7" fill="#eef2fa"/>
+<circle cx="32" cy="10" r="1.6" fill="#ffd1e2"/>
+<path d="M32 3v6.5" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>
+<circle cx="32" cy="3" r="1.2" fill="#fff"/>
+</svg>

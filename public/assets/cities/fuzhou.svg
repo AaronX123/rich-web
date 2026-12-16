@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9dfd2"/><stop offset="1" stop-color="#f4fbf6"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="12" cy="12" r="5" fill="#fff2a8"/>
+<path d="M0 18q9-4 18-1t20-1 26 1" stroke="#fff" stroke-width="1.8" fill="none" opacity=".55"/>
+<rect y="54" width="64" height="10" fill="#d9cfb8"/>
+<rect y="54" width="64" height="2" fill="#beb294"/>
+<!-- 榕树 -->
+<g>
+<path d="M57 50V28" stroke="#7a5a3a" stroke-width="3" stroke-linecap="round"/>
+<g fill="#3f8a5e"><circle cx="57" cy="20" r="10"/><circle cx="48" cy="24" r="7"/><circle cx="62" cy="26" r="6"/><circle cx="52" cy="15" r="6"/></g>
+<g stroke="#7a5a3a" stroke-width=".8" opacity=".8"><path d="M51 26v10M55 29v9M60 28v8"/></g>
+</g>
+<!-- 三坊七巷 白墙 -->
+<rect x="8" y="32" width="42" height="21" fill="#faf8f2"/>
+<rect x="8" y="49" width="42" height="4" fill="#d8d1c2"/>
+<g stroke="#e4dfd2" stroke-width=".7"><path d="M8 37h42M8 42h42M8 47h42"/></g>
+<!-- 马鞍墙屋顶 -->
+<path d="M4 33Q7 24 13 22Q19 20 23 26Q27 29 32 29Q37 29 41 26Q45 20 51 22Q57 24 59 33L55 34Q54 29 50 28Q46 27 43 31Q39 35 32 35Q25 35 21 31Q18 27 14 28Q10 29 9 34Z" fill="#39414a"/>
+<path d="M5 32Q8 25 13 23.4Q19 21.5 22.6 27" fill="none" stroke="#5a6470" stroke-width="1" opacity=".8"/>
+<path d="M41.4 27Q45 21.5 51 23.4Q56 25 58 32" fill="none" stroke="#5a6470" stroke-width="1" opacity=".8"/>
+<rect x="8" y="34.4" width="42" height="1.4" fill="#5a6470" opacity=".6"/>
+<!-- 木门与窗 -->
+<rect x="26" y="38" width="10" height="15" fill="#8b3a2a"/>
+<path d="M31 38v15" stroke="#5f2418" stroke-width="1"/>
+<circle cx="28.6" cy="45.5" r="1.1" fill="#f0c419"/><circle cx="33.4" cy="45.5" r="1.1" fill="#f0c419"/>
+<rect x="26" y="36" width="10" height="2.6" fill="#5f2418"/>
+<g fill="#a8c4c9" stroke="#6d5a4a" stroke-width=".8"><rect x="12" y="39" width="9" height="8"/><rect x="41" y="39" width="8" height="8"/></g>
+<g stroke="#6d5a4a" stroke-width=".6"><path d="M16.5 39v8M12 43h9M45 39v8M41 43h8"/></g>
+<!-- 红灯笼 -->
+<circle cx="31" cy="37.6" r="2.3" fill="#e63946"/>
+<rect x="29.8" y="34.8" width="2.4" height="1.2" fill="#f0c419"/>
+<rect x="30.2" y="40" width="1.6" height="2.4" fill="#f0c419"/>
+<g opacity=".35" fill="#ffb347"><circle cx="31" cy="37.6" r="4.5"/></g>
+</svg>

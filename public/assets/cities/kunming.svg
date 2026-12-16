@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fcaf2"/><stop offset="1" stop-color="#e8f8ff"/></linearGradient>
+<linearGradient id="stone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d5dde2"/><stop offset="1" stop-color="#8d9ca8"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="51" cy="12" r="5.5" fill="#fff2a8"/>
+<path d="M0 17q9-4 18-1t20-1 26 1" stroke="#fff" stroke-width="1.8" fill="none" opacity=".55"/>
+<rect y="53" width="64" height="11" fill="#8fbf6f"/>
+<path d="M0 53q16-4 64-1v4H0z" fill="#79ab5c"/>
+<!-- 后排石柱 -->
+<g fill="#b7c3cc" opacity=".9">
+<path d="M5 54V36l3-5 2 3 2-2 3 6v16z"/>
+<path d="M27 54V27l3-7 2 5 2-4 4 8v25z"/>
+<path d="M40 54V33l3-6 2 4 2-3 3 7v19z"/>
+<path d="M51 54V38l2-5 2 4 2-3 2 5v15z"/>
+</g>
+<!-- 前排石林 -->
+<g fill="url(#stone)" stroke="#7d8c97" stroke-width=".6">
+<path d="M11 54V40l3-6 2 4 2-3 3 7v12z"/>
+<path d="M21 54V35l4-8 2 6 3-5 3 9v17z"/>
+<path d="M34 54V32l3-7 3 5 2-3 4 7v20z"/>
+<path d="M44 54V40l2-5 2 4 2-3 2 5v13z"/>
+<path d="M58 54V43l2-4 2 4v11z"/>
+</g>
+<!-- 石纹 -->
+<g stroke="#6f7f8c" stroke-width=".7" opacity=".6" fill="none">
+<path d="M23 36v16M26 34v18M36 33v19M39.5 37v16M13.5 42v10M46 43v10"/>
+<path d="M22 41h7M35 39h6M35 46h9M12.5 47h8M45 47h5"/>
+</g>
+<!-- 苔藓与灌木 -->
+<g fill="#4f9a52">
+<ellipse cx="20" cy="54" rx="8" ry="2.6"/><ellipse cx="40" cy="54" rx="9" ry="2.6"/><ellipse cx="54" cy="54" rx="6" ry="2"/><ellipse cx="6" cy="54" rx="5" ry="2"/>
+<circle cx="17" cy="50" r="3"/><circle cx="43" cy="51" r="2.6"/>
+</g>
+<g fill="#7cc06f"><circle cx="24" cy="52" r="1.5"/><circle cx="38" cy="52" r="1.4"/><circle cx="50" cy="52" r="1.2"/></g>
+</svg>

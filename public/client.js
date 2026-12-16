@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216g';
+  const CLIENT_VERSION = '20261216h';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -68,6 +68,13 @@
     return state && state.phase !== 'lobby' ? state.players[state.currentIndex] : null;
   }
   function tileAt(i) { return state && state.tiles ? state.tiles[i] : null; }
+
+  // 城市地标图标：有地标图片时用图片，否则回退到 emoji
+  function tileIconHtml(t) {
+    if (!t) return '🏠';
+    if (t.image) return `<img class="tile-img" src="${esc(t.image)}" alt="${esc(t.name || '')}" draggable="false">`;
+    return esc(t.icon || '🏠');
+  }
   // 只有轮到自己且当前停在商店格时才能打开商店并购买道具
   function canShopNow() {
     const me = myPlayer();
@@ -259,12 +266,13 @@
     const head =
       `<button class="tile-info__close" data-action="closeTileInfo" title="关闭" aria-label="关闭">×</button>` +
       `<div class="tile-info__head">` +
-        `<div class="tile-info__icon">${t.icon || '🏠'}</div>` +
+        `<div class="tile-info__icon">${tileIconHtml(t)}</div>` +
         `<div class="tile-info__heading">` +
           `<div class="tile-info__title">${esc(t.name)}</div>` +
           `<div class="tile-info__sub">${isProp
             ? `<span class="tile-info__chip" style="background:${t.color || '#999'}">${esc(t.groupName || '地产')}</span>`
             : `<span class="tile-info__chip tile-info__chip--special">${esc(tileTypeLabel(t.type))}</span>`}</div>` +
+          (t.landmark ? `<div class="tile-info__landmark">📍 地标 · ${esc(t.landmark)}</div>` : '') +
         `</div>` +
       `</div>`;
 
@@ -435,7 +443,7 @@
       d.style.gridRow = String(t.y + 1);
       d.innerHTML =
         (t.color ? `<div class="tile__stripe" style="background:${t.color}"></div>` : '') +
-        `<div class="tile__icon">${t.icon}</div>` +
+        `<div class="tile__icon">${tileIconHtml(t)}</div>` +
         `<div class="tile__name">${esc(t.name)}</div>` +
         (t.price ? `<div class="tile__price">${money(t.price)}</div>` : '') +
         `<div class="tile__level"></div>` +
@@ -1022,7 +1030,7 @@
       const t = tileAt(pend.tileIndex);
       layer.classList.remove('hidden');
       layer.innerHTML = `<div class="modal">
-        <div class="modal__icon">${t.icon}</div>
+        <div class="modal__icon">${tileIconHtml(t)}</div>
         <div class="modal__tag" style="background:${t.color || '#eee'};color:#fff">${esc(t.groupName || '地产')}</div>
         <h2>要买下「${esc(t.name)}」吗？</h2>
         <p>你的资金：${money(me ? me.money : 0)}</p>
@@ -1049,7 +1057,7 @@
       const rentNext = estimateRent(pend.tileIndex, nextLevel);
       layer.classList.remove('hidden');
       layer.innerHTML = `<div class="modal">
-        <div class="modal__icon">🏗️</div>
+        <div class="modal__icon">${tileIconHtml(t)}</div>
         <div class="modal__tag" style="background:${t.color || '#eee'};color:#fff">${esc(t.groupName || '地产')} · 你的土地</div>
         <h2>要在「${esc(t.name)}」升级地皮吗？</h2>
         <p>当前等级 <b class="lv-badge lv-${Math.max(level, 0)}">${level === 0 ? '空地 Lv.0' : 'Lv.' + level}</b> · 你的资金：${money(me ? me.money : 0)}</p>

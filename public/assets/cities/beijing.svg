@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86c5f4"/><stop offset="1" stop-color="#e6f4ff"/></linearGradient>
+<linearGradient id="roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd95a"/><stop offset="1" stop-color="#dd9610"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="51" cy="13" r="6" fill="#fff2a8" opacity=".95"/>
+<rect y="54" width="64" height="10" fill="#eadcb8"/>
+<rect y="54" width="64" height="2" fill="#cbb786"/>
+<!-- 城台 -->
+<rect x="7" y="39" width="50" height="16" fill="#c93a2a"/>
+<rect x="7" y="39" width="50" height="3" fill="#a82d21"/>
+<rect x="7" y="53" width="50" height="2" fill="#8f241b"/>
+<!-- 城门洞 -->
+<path d="M15 55v-6a3 3 0 0 1 6 0v6z" fill="#f8ecd0"/>
+<path d="M43 55v-6a3 3 0 0 1 6 0v6z" fill="#f8ecd0"/>
+<path d="M27 55v-9a5 5 0 0 1 10 0v9z" fill="#f8ecd0"/>
+<rect x="29.5" y="48" width="5" height="7" fill="#7a1f16"/>
+<!-- 汉白玉栏杆 -->
+<rect x="9" y="36" width="46" height="3" fill="#f4e3c0"/>
+<g fill="#dcc79c"><rect x="12" y="38" width="1.4" height="2"/><rect x="20" y="38" width="1.4" height="2"/><rect x="28" y="38" width="1.4" height="2"/><rect x="35" y="38" width="1.4" height="2"/><rect x="43" y="38" width="1.4" height="2"/><rect x="51" y="38" width="1.4" height="2"/></g>
+<!-- 城楼 -->
+<rect x="15" y="27" width="34" height="10" fill="#e04a34"/>
+<g fill="#f9ebc8"><rect x="18.5" y="29" width="2.4" height="8"/><rect x="24" y="29" width="2.4" height="8"/><rect x="30" y="29" width="2.4" height="8"/><rect x="35.5" y="29" width="2.4" height="8"/><rect x="41" y="29" width="2.4" height="8"/></g>
+<!-- 下层屋檐 -->
+<path d="M8 28h48l-5-7H13z" fill="url(#roof)"/>
+<rect x="8" y="28" width="48" height="2" fill="#b87a0c"/>
+<!-- 上层屋顶 -->
+<path d="M15 21h34l-5-7H20z" fill="url(#roof)"/>
+<rect x="15" y="21" width="34" height="2" fill="#b87a0c"/>
+<rect x="28" y="9" width="8" height="5" fill="#d9432f"/>
+<path d="M23 10h18l-3-4H26z" fill="#f2b21b"/>
+<!-- 灯笼 -->
+<circle cx="16" cy="38" r="1.9" fill="#ffd447"/><circle cx="48" cy="38" r="1.9" fill="#ffd447"/>
+<rect x="15.2" y="35.6" width="1.6" height="1.2" fill="#c98a14"/><rect x="47.2" y="35.6" width="1.6" height="1.2" fill="#c98a14"/>
+</svg>

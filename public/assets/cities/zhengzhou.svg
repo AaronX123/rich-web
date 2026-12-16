@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ccbf1"/><stop offset="1" stop-color="#eef9ff"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="51" cy="12" r="5" fill="#fff2a8"/>
+<path d="M0 18q9-4 18-1t20-1 26 1" stroke="#fff" stroke-width="1.8" fill="none" opacity=".55"/>
+<rect y="53" width="64" height="11" fill="#e3d8c0"/>
+<rect y="53" width="64" height="2" fill="#c8ba97"/>
+<rect x="14" y="50" width="36" height="4" rx="1" fill="#d8ccb0"/>
+<!-- 二七纪念塔（双塔） -->
+<g fill="#e8e4d9" stroke="#b9b3a2" stroke-width=".7">
+<rect x="21" y="17" width="9.5" height="33"/>
+<rect x="33.5" y="17" width="9.5" height="33"/>
+<rect x="21" y="11" width="22" height="8"/>
+</g>
+<!-- 绿色挑檐 -->
+<g fill="#2f8a5f">
+<path d="M18.5 22h14.5l-2-2.4h-10.5z"/><path d="M31 22h14.5l-2-2.4h-10.5z"/>
+<path d="M18.5 28h14.5l-2-2.4h-10.5z"/><path d="M31 28h14.5l-2-2.4h-10.5z"/>
+<path d="M18.5 34h14.5l-2-2.4h-10.5z"/><path d="M31 34h14.5l-2-2.4h-10.5z"/>
+<path d="M18.5 40h14.5l-2-2.4h-10.5z"/><path d="M31 40h14.5l-2-2.4h-10.5z"/>
+<path d="M18.5 46h14.5l-2-2.4h-10.5z"/><path d="M31 46h14.5l-2-2.4h-10.5z"/>
+</g>
+<!-- 小窗 -->
+<g fill="#6f8fa8"><rect x="24" y="23.5" width="3.5" height="3"/><rect x="36.5" y="23.5" width="3.5" height="3"/><rect x="24" y="29.5" width="3.5" height="3"/><rect x="36.5" y="29.5" width="3.5" height="3"/><rect x="24" y="35.5" width="3.5" height="3"/><rect x="36.5" y="35.5" width="3.5" height="3"/><rect x="24" y="41.5" width="3.5" height="3"/><rect x="36.5" y="41.5" width="3.5" height="3"/></g>
+<!-- 顶部连接与钟 -->
+<circle cx="32" cy="15.6" r="4.2" fill="#fffdf6" stroke="#b5533c" stroke-width="1.2"/>
+<path d="M32 13v2.8l1.8 1" stroke="#3b3b3b" stroke-width="1" fill="none" stroke-linecap="round"/>
+<rect x="24" y="11" width="16" height="1.4" fill="#2f8a5f"/>
+<!-- 顶亭与红星 -->
+<path d="M22 11q4-1 5-4h10q1 3 5 4z" fill="#2f8a5f"/>
+<path d="M28 7l2-2.5L32 7z" fill="#2f8a5f"/>
+<path d="M32 2.2l1 2.2 2.4.3-1.8 1.7.5 2.4L32 7.6 29.9 8.8l.5-2.4-1.8-1.7 2.4-.3z" fill="#e63946"/>
+<!-- 塔基与门 -->
+<rect x="21" y="47" width="22" height="3.4" fill="#b5533c"/>
+<rect x="30" y="50" width="4" height="3" fill="#7a3b2a"/>
+<path d="M30 53v-2.6a2 2 0 0 1 4 0V53z" fill="#3b2a22"/>
+<g fill="#4f9a6a"><circle cx="10" cy="51" r="4"/><circle cx="54" cy="51" r="4"/></g>
+</svg>

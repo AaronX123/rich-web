@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ccbf1"/><stop offset="1" stop-color="#eef9ff"/></linearGradient>
+<linearGradient id="roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd95a"/><stop offset="1" stop-color="#e09b17"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="52" cy="12" r="5.5" fill="#fff2a8"/>
+<path d="M0 18q9-4 18-1t20-1 26 1" stroke="#fff" stroke-width="1.8" fill="none" opacity=".55"/>
+<!-- 黄鹤 -->
+<path d="M8 21q5-7 10-4q4-6 10-3q-4 2-6 5q5-1 8 2q-6 0-9 1q-2-3-5-3q-3 0-8 2z" fill="#ffd447" stroke="#d9a21a" stroke-width=".7"/>
+<!-- 地面 -->
+<rect y="52" width="64" height="12" fill="#e2d8bf"/>
+<rect y="52" width="64" height="2" fill="#c6b894"/>
+<g fill="#4f9a6a"><circle cx="8" cy="50" r="6"/><circle cx="14" cy="52" r="4"/><circle cx="56" cy="50" r="6"/><circle cx="50" cy="52" r="4"/></g>
+<!-- 台基 -->
+<rect x="15" y="47" width="34" height="5" rx="1" fill="#f2ead6"/>
+<rect x="15" y="50" width="34" height="2" fill="#d2c4a5"/>
+<rect x="28" y="51" width="8" height="3" fill="#bfb08f"/>
+<!-- 一层 -->
+<rect x="20" y="40" width="24" height="8" fill="#b5432f"/>
+<g fill="#f7e8c5"><rect x="22.5" y="41.5" width="1.8" height="6.5"/><rect x="27.5" y="41.5" width="1.8" height="6.5"/><rect x="34.7" y="41.5" width="1.8" height="6.5"/><rect x="39.7" y="41.5" width="1.8" height="6.5"/><rect x="30" y="42.5" width="4" height="5.5" rx="2"/></g>
+<path d="M12 41q4-1 6-6h28q2 5 6 6l-2 2H14z" fill="url(#roof)"/>
+<rect x="14" y="42.4" width="36" height="1.4" fill="#b57e12"/>
+<!-- 二层 -->
+<rect x="22.5" y="32.5" width="19" height="7" fill="#b5432f"/>
+<g fill="#f7e8c5"><rect x="24.5" y="34" width="1.6" height="5.5"/><rect x="30.5" y="35" width="3" height="4.5" rx="1.5"/><rect x="38" y="34" width="1.6" height="5.5"/></g>
+<path d="M16 33.5q4-1 6-6h20q2 5 6 6l-2 2H18z" fill="url(#roof)"/>
+<rect x="18" y="34.9" width="28" height="1.4" fill="#b57e12"/>
+<!-- 三层 -->
+<rect x="25" y="25.5" width="14" height="6.5" fill="#b5432f"/>
+<g fill="#f7e8c5"><rect x="27" y="27" width="1.4" height="5"/><rect x="31" y="28" width="2.4" height="4" rx="1.2"/><rect x="35.6" y="27" width="1.4" height="5"/></g>
+<path d="M19.5 26.5q3.5-1 5-5.5h15q1.5 4.5 5 5.5l-1.8 2H21.3z" fill="url(#roof)"/>
+<rect x="21.3" y="27.9" width="21.4" height="1.4" fill="#b57e12"/>
+<!-- 四层 -->
+<rect x="27.5" y="19.5" width="9" height="5.5" fill="#b5432f"/>
+<path d="M23 20.5q3-1 4.5-5h9q1.5 4 4.5 5l-1.6 2H24.6z" fill="url(#roof)"/>
+<rect x="24.6" y="21.9" width="14.8" height="1.4" fill="#b57e12"/>
+<!-- 顶 -->
+<path d="M27 15l5-6 5 6z" fill="url(#roof)"/>
+<rect x="31" y="5" width="2" height="5" fill="#e0a63a"/>
+<circle cx="32" cy="4.5" r="1.8" fill="#ffd447"/>
+</svg>

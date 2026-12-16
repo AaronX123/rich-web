@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcfef"/><stop offset="1" stop-color="#ecf9ff"/></linearGradient>
+<linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#59b3d6"/><stop offset="1" stop-color="#a2dcee"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="50" cy="13" r="5.5" fill="#fff3b0"/>
+<path d="M0 18q9-5 18-1t20-1 16 1 10-2" stroke="#fff" stroke-width="2" fill="none" opacity=".6"/>
+<!-- 远山 -->
+<path d="M0 43L11 28l9 9 12-16 10 13 9-10 13 14v7H0z" fill="#8fc0a3"/>
+<path d="M0 44l14-9 10 5 12-7 14 6 14-5v10H0z" fill="#6ea383"/>
+<!-- 湖水 -->
+<rect y="43" width="64" height="21" fill="url(#water)"/>
+<path d="M0 48q9 2 18 0t18 0 18 0 10 0" stroke="#e2f7ff" stroke-width="1.2" fill="none" opacity=".7"/>
+<path d="M0 55q10 2 20 0t20 0 24 0" stroke="#e2f7ff" stroke-width="1.2" fill="none" opacity=".5"/>
+<!-- 金山亭 -->
+<rect x="6" y="25" width="4" height="14" fill="#8a5a3c"/>
+<circle cx="8" cy="22" r="6" fill="#4f8a5e"/><circle cx="4" cy="25" r="4" fill="#4f8a5e"/><circle cx="12" cy="25" r="4" fill="#4f8a5e"/>
+<!-- 岸边平台 -->
+<rect x="19" y="42" width="30" height="4" rx="1" fill="#eee5cf"/>
+<rect x="21" y="44" width="26" height="2" fill="#cdbf9f"/>
+<!-- 亭身 -->
+<rect x="23" y="32" width="22" height="11" fill="#c8402f"/>
+<g fill="#f6e7c4"><rect x="25.5" y="33.5" width="2" height="8.5"/><rect x="32" y="34.5" width="4.5" height="8.5" rx="2"/><rect x="38.5" y="33.5" width="2" height="8.5"/><rect x="43" y="33.5" width="2" height="8.5"/></g>
+<!-- 重檐屋顶 -->
+<path d="M14 33q4-1 6-6h24q2 5 6 6l-2 2H16z" fill="#e8ad2b"/>
+<rect x="16" y="34" width="32" height="1.6" fill="#b57e12"/>
+<path d="M21 27l4-7h14l4 7z" fill="#f0b93a"/>
+<rect x="21" y="27" width="22" height="1.6" fill="#b57e12"/>
+<path d="M29 20h6v-4h-6z" fill="#c8402f"/>
+<path d="M27 16h10l-2-3h-6z" fill="#e8ad2b"/>
+<!-- 倒影 -->
+<g opacity=".28" fill="#c8402f"><rect x="23" y="47" width="22" height="7"/></g>
+<g opacity=".22" fill="#e8ad2b"><path d="M18 47h32l-3 3H21z"/></g>
+<!-- 松树 -->
+<g fill="#3f7a52"><path d="M55 42l-5-7h10z"/><path d="M55 36l-6-8h12z"/><path d="M55 29l-4-6h8z"/><rect x="54" y="41" width="2" height="5" fill="#6b4a2e"/></g>
+</svg>

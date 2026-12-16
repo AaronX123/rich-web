@@ -23,7 +23,7 @@ const START_SALARY_OPTIONS = [1000, 2000, 3000, 5000, 10000];
 const RICH_START_BONUS = 8000;     // 钱夫人技能：初始资金额外加成
 const START_SALARY_BONUS = 1500;   // 阿土伯技能：经过起点额外工资
 // 资源版本号：客户端脚本/样式引用与服务器状态不一致时，浏览器会自动刷新拿新版本
-const ASSET_VERSION = '20261216g';
+const ASSET_VERSION = '20261216h';
 
 // 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
 const WIN_CONDITIONS = [
@@ -127,46 +127,49 @@ const WORLD_TILE_SPECS = [
 // 中国之旅地图：24 块可购买城市地块（6 个色区各 4 座城市）+ 16 个特殊格，无休息格。
 // 地价不再按顺时针递增，而是按城市经济排名定价（一线城市最高，旅游/三线城市较低），
 // 过路费 = 地价 × 租金倍率，因此自动随城市排名变化。
+// 中国之旅城市地标图标：由 landmarks SVG 提供（public/assets/cities/*.svg）
+const cityImage = (slug) => `/assets/cities/${slug}.svg`;
+
 const CHINA_TILE_SPECS = [
-  { type: 'start',    name: '北京·起点', icon: '🏁' },                             // 0  左上角
-  { type: 'property', name: '北京',   group: 'red',    price: 6000, icon: '🏯' }, // 1  华北
-  { type: 'property', name: '天津',   group: 'red',    price: 4200, icon: '🎡' }, // 2
+  { type: 'start',    name: '北京·起点', icon: '🏁', image: cityImage('beijing'), landmark: '天安门' },                             // 0  左上角
+  { type: 'property', name: '北京',   group: 'red',    price: 6000, icon: '🏯', image: cityImage('beijing'), landmark: '天安门' }, // 1  华北
+  { type: 'property', name: '天津',   group: 'red',    price: 4200, icon: '🎡', image: cityImage('tianjin'), landmark: '天津之眼' }, // 2
   { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 3
-  { type: 'property', name: '石家庄', group: 'red',    price: 2600, icon: '🏭' }, // 4
-  { type: 'property', name: '承德',   group: 'red',    price: 2000, icon: '🏛️' }, // 5
-  { type: 'property', name: '沈阳',   group: 'orange', price: 3400, icon: '🏭' }, // 6  东北
+  { type: 'property', name: '石家庄', group: 'red',    price: 2600, icon: '🏭', image: cityImage('shijiazhuang'), landmark: '赵州桥' }, // 4
+  { type: 'property', name: '承德',   group: 'red',    price: 2000, icon: '🏛️', image: cityImage('chengde'), landmark: '避暑山庄' }, // 5
+  { type: 'property', name: '沈阳',   group: 'orange', price: 3400, icon: '🏭', image: cityImage('shenyang'), landmark: '沈阳故宫' }, // 6  东北
   { type: 'news',     name: '事件',   icon: '📰' },                                 // 7
-  { type: 'property', name: '大连',   group: 'orange', price: 3600, icon: '⚓' }, // 8
-  { type: 'property', name: '长春',   group: 'orange', price: 2800, icon: '🚗' }, // 9
+  { type: 'property', name: '大连',   group: 'orange', price: 3600, icon: '⚓', image: cityImage('dalian'), landmark: '星海湾大桥' }, // 8
+  { type: 'property', name: '长春',   group: 'orange', price: 2800, icon: '🚗', image: cityImage('changchun'), landmark: '电影城' }, // 9
   { type: 'jail',     name: '监狱',   icon: '🚔' },                                 // 10 右上角
-  { type: 'property', name: '哈尔滨', group: 'orange', price: 3000, icon: '❄️' }, // 11
+  { type: 'property', name: '哈尔滨', group: 'orange', price: 3000, icon: '❄️', image: cityImage('harbin'), landmark: '圣索菲亚教堂' }, // 11
   { type: 'shop',     name: '商店',   icon: '🛒' },                                 // 12
-  { type: 'property', name: '上海',   group: 'yellow', price: 6200, icon: '🏙️' }, // 13 华东
+  { type: 'property', name: '上海',   group: 'yellow', price: 6200, icon: '🏙️', image: cityImage('shanghai'), landmark: '东方明珠' }, // 13 华东
   { type: 'tax',      name: '税金',   amount: 1500, icon: '💸' },                   // 14
-  { type: 'property', name: '南京',   group: 'yellow', price: 4600, icon: '🏯' }, // 15
-  { type: 'property', name: '苏州',   group: 'yellow', price: 4600, icon: '🌸' }, // 16
+  { type: 'property', name: '南京',   group: 'yellow', price: 4600, icon: '🏯', image: cityImage('nanjing'), landmark: '夫子庙' }, // 15
+  { type: 'property', name: '苏州',   group: 'yellow', price: 4600, icon: '🌸', image: cityImage('suzhou'), landmark: '虎丘塔' }, // 16
   { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 17
-  { type: 'property', name: '杭州',   group: 'yellow', price: 5000, icon: '🌿' }, // 18
+  { type: 'property', name: '杭州',   group: 'yellow', price: 5000, icon: '🌿', image: cityImage('hangzhou'), landmark: '雷峰塔' }, // 18
   { type: 'shop',     name: '商店',   icon: '🛒' },                                 // 19
   { type: 'hospital', name: '医院',   icon: '🏥' },                                 // 20 右下角
-  { type: 'property', name: '武汉',   group: 'green',  price: 4400, icon: '🌉' }, // 21 华中
-  { type: 'property', name: '长沙',   group: 'green',  price: 3800, icon: '🏞️' }, // 22
+  { type: 'property', name: '武汉',   group: 'green',  price: 4400, icon: '🌉', image: cityImage('wuhan'), landmark: '黄鹤楼' }, // 21 华中
+  { type: 'property', name: '长沙',   group: 'green',  price: 3800, icon: '🏞️', image: cityImage('changsha'), landmark: '爱晚亭' }, // 22
   { type: 'news',     name: '事件',   icon: '📰' },                                 // 23
-  { type: 'property', name: '郑州',   group: 'green',  price: 3800, icon: '🚄' }, // 24
-  { type: 'property', name: '合肥',   group: 'green',  price: 3600, icon: '🏙️' }, // 25
-  { type: 'property', name: '广州',   group: 'blue',   price: 5600, icon: '🌴' }, // 26 华南
+  { type: 'property', name: '郑州',   group: 'green',  price: 3800, icon: '🚄', image: cityImage('zhengzhou'), landmark: '二七纪念塔' }, // 24
+  { type: 'property', name: '合肥',   group: 'green',  price: 3600, icon: '🏙️', image: cityImage('hefei'), landmark: '天鹅湖' }, // 25
+  { type: 'property', name: '广州',   group: 'blue',   price: 5600, icon: '🌴', image: cityImage('guangzhou'), landmark: '广州塔' }, // 26 华南
   { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 27
-  { type: 'property', name: '深圳',   group: 'blue',   price: 5800, icon: '🏢' }, // 28
-  { type: 'property', name: '厦门',   group: 'blue',   price: 3600, icon: '🏝️' }, // 29
+  { type: 'property', name: '深圳',   group: 'blue',   price: 5800, icon: '🏢', image: cityImage('shenzhen'), landmark: '平安金融中心' }, // 28
+  { type: 'property', name: '厦门',   group: 'blue',   price: 3600, icon: '🏝️', image: cityImage('xiamen'), landmark: '双子塔' }, // 29
   { type: 'lottery',  name: '抽奖',   icon: '🎁' },                                 // 30 左下角
-  { type: 'property', name: '福州',   group: 'blue',   price: 3200, icon: '🌊' }, // 31
-  { type: 'property', name: '成都',   group: 'purple', price: 4800, icon: '🐼' }, // 32 西部
+  { type: 'property', name: '福州',   group: 'blue',   price: 3200, icon: '🌊', image: cityImage('fuzhou'), landmark: '三坊七巷' }, // 31
+  { type: 'property', name: '成都',   group: 'purple', price: 4800, icon: '🐼', image: cityImage('chengdu'), landmark: '大熊猫' }, // 32 西部
   { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 33
   { type: 'tax',      name: '税金',   amount: 2000, icon: '💸' },                   // 34
-  { type: 'property', name: '重庆',   group: 'purple', price: 4400, icon: '🏔️' }, // 35
-  { type: 'property', name: '西安',   group: 'purple', price: 4200, icon: '🏯' }, // 36
+  { type: 'property', name: '重庆',   group: 'purple', price: 4400, icon: '🏔️', image: cityImage('chongqing'), landmark: '洪崖洞' }, // 35
+  { type: 'property', name: '西安',   group: 'purple', price: 4200, icon: '🏯', image: cityImage('xian'), landmark: '大雁塔' }, // 36
   { type: 'news',     name: '事件',   icon: '📰' },                                 // 37
-  { type: 'property', name: '昆明',   group: 'purple', price: 3200, icon: '🌺' }, // 38
+  { type: 'property', name: '昆明',   group: 'purple', price: 3200, icon: '🌺', image: cityImage('kunming'), landmark: '石林' }, // 38
   { type: 'fate',     name: '命运',   icon: '🍀' },                                 // 39
 ];
 

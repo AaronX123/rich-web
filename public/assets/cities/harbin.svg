@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a6ccef"/><stop offset="1" stop-color="#f2faff"/></linearGradient>
+<linearGradient id="dome" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5fb89a"/><stop offset="1" stop-color="#2f7f65"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<g fill="#fff" opacity=".85"><circle cx="11" cy="12" r="1.4"/><circle cx="16" cy="18" r="1"/><circle cx="52" cy="10" r="1.3"/><circle cx="48" cy="16" r="1"/><circle cx="56" cy="20" r="1.1"/></g>
+<rect y="52" width="64" height="12" fill="#f6fbff"/>
+<path d="M0 52q8-2 16 0t16 0 16 0 16 0v3H0z" fill="#dfeefb"/>
+<!-- 侧翼 -->
+<rect x="8" y="34" width="12" height="18" fill="#a84c3a"/>
+<rect x="44" y="34" width="12" height="18" fill="#a84c3a"/>
+<!-- 侧塔洋葱顶 -->
+<g fill="url(#dome)"><path d="M8 34c0-5 3-8 6-11 3 3 6 6 6 11z"/><path d="M44 34c0-5 3-8 6-11 3 3 6 6 6 11z"/></g>
+<g stroke="#f2c14e" stroke-width="1.4"><path d="M14 23v-4M12.5 20.5h3M50 23v-4M48.5 20.5h3"/></g>
+<!-- 主体 -->
+<rect x="18" y="30" width="28" height="22" fill="#b4533f"/>
+<rect x="18" y="30" width="28" height="2" fill="#9a3f30"/>
+<g opacity=".35" stroke="#7e2f24" stroke-width=".5"><path d="M21 35h22M21 39h22M21 43h22M21 47h22"/></g>
+<!-- 中央洋葱顶 -->
+<path d="M20 30c-1-5 2-7 4-9 2-3 4-6 6-9 1-1.5 1.5-2.5 2-4 .5 1.5 1 2.5 2 4 2 3 4 6 6 9 2 2 5 4 4 9z" fill="url(#dome)"/>
+<path d="M25.5 26q6-8 13-13" stroke="#8fd6bd" stroke-width="1.6" fill="none" opacity=".55"/>
+<path d="M32 11V3M28.8 6.4h6.4" stroke="#f2c14e" stroke-width="1.6"/>
+<!-- 拱窗 -->
+<g fill="#e8f5ff" stroke="#7e2f24" stroke-width=".8">
+<path d="M22 48v-6a2.4 2.4 0 0 1 4.8 0v6z"/><path d="M37.2 48v-6a2.4 2.4 0 0 1 4.8 0v6z"/>
+<path d="M29.5 50v-7a2.5 2.5 0 0 1 5 0v7z" fill="#f6d9a0"/>
+</g>
+<path d="M11 50v-5a2 2 0 0 1 4 0v5zM47 50v-5a2 2 0 0 1 4 0v5z" fill="#e8f5ff" stroke="#7e2f24" stroke-width=".7"/>
+<circle cx="15" cy="40" r="1.6" fill="#e8f5ff"/><circle cx="49" cy="40" r="1.6" fill="#e8f5ff"/>
+<rect x="16" y="51" width="32" height="2.5" fill="#e8dfd0"/>
+</svg>

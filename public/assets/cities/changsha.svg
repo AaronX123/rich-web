@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf9f"/><stop offset="1" stop-color="#fff5e4"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="13" cy="13" r="5.5" fill="#fff2a8"/>
+<path d="M0 21q10-4 20-1t22-1 22 1" stroke="#fff" stroke-width="1.8" fill="none" opacity=".5"/>
+<!-- 远山红枫 -->
+<path d="M0 36q10-10 20-3t16-5 16 2 12-1v12H0z" fill="#e08a4f" opacity=".55"/>
+<rect y="50" width="64" height="14" fill="#d9a866"/>
+<path d="M0 50q16-3 64-1v4H0z" fill="#c48d4c"/>
+<path d="M14 55q18-6 36 0" stroke="#e6c79a" stroke-width="3" fill="none" stroke-linecap="round"/>
+<!-- 枫树 -->
+<g>
+<rect x="8.5" y="34" width="2.4" height="12" fill="#7a4a2c"/>
+<circle cx="9.5" cy="28" r="7.5" fill="#d64535"/><circle cx="5" cy="32" r="5" fill="#c73a2b"/><circle cx="14" cy="33" r="5.5" fill="#e85a3c"/><circle cx="10" cy="22" r="4.5" fill="#f08a3c"/>
+</g>
+<g>
+<rect x="53" y="32" width="2.4" height="13" fill="#7a4a2c"/>
+<circle cx="54" cy="26" r="8" fill="#d64535"/><circle cx="59" cy="31" r="5" fill="#c73a2b"/><circle cx="49" cy="31" r="5" fill="#e85a3c"/><circle cx="54" cy="20" r="4.5" fill="#f08a3c"/>
+</g>
+<!-- 爱晚亭 -->
+<rect x="18" y="46" width="28" height="4" rx="1" fill="#e6dcc8"/>
+<rect x="18" y="48.5" width="28" height="1.6" fill="#c9bb9e"/>
+<g fill="#b3342a"><rect x="21" y="34" width="2.4" height="12.5"/><rect x="28" y="34" width="2.4" height="12.5" fill="#9e2b22"/><rect x="33.6" y="34" width="2.4" height="12.5" fill="#9e2b22"/><rect x="40.6" y="34" width="2.4" height="12.5"/></g>
+<rect x="24" y="42" width="16" height="4.5" fill="#c0402f" opacity=".9"/>
+<g fill="#f5e6c4"><rect x="25.5" y="36" width="2" height="10"/><rect x="36.5" y="36" width="2" height="10"/><rect x="29" y="43" width="6" height="3.5" rx="1.5"/></g>
+<!-- 重檐绿瓦 -->
+<path d="M14 34.5q5-1 7-7h22q2 6 7 7l-2.2 2.2H16.2z" fill="#2f8f5b"/>
+<rect x="16" y="36" width="32" height="1.6" fill="#f0c419"/>
+<path d="M20.5 27.5q4-1 5.5-6.5h12q1.5 5.5 5.5 6.5l-2 2H22.5z" fill="#2f8f5b"/>
+<rect x="22.3" y="28.9" width="19.4" height="1.6" fill="#f0c419"/>
+<path d="M27 21h10l-2-3h-6z" fill="#2f8f5b"/>
+<circle cx="32" cy="17" r="2" fill="#ffd447"/>
+<rect x="31.2" y="17" width="1.6" height="2" fill="#9e2b22"/>
+<!-- 匾额 -->
+<rect x="28.5" y="30" width="7" height="3.2" rx="1" fill="#8a2b1c" stroke="#f0c419" stroke-width=".6"/>
+</svg>

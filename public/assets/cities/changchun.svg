@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8d8f5"/><stop offset="1" stop-color="#eef9ff"/></linearGradient>
+<radialGradient id="reel" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#4a5568"/><stop offset="1" stop-color="#20242e"/></radialGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="52" cy="12" r="5.5" fill="#fff2a8"/>
+<!-- 胶片带 -->
+<path d="M43 33q10 6 15 21l6 4q-5-22-18-32z" fill="#252a34"/>
+<path d="M46.5 36.5q8 6 12.5 18" stroke="#eaf7ff" stroke-width="2.2" fill="none" stroke-dasharray="1.5 2.8" opacity=".92"/>
+<!-- 胶片盘 -->
+<circle cx="27" cy="27" r="17" fill="url(#reel)" stroke="#c9a227" stroke-width="2"/>
+<g fill="#eaf7ff">
+<circle cx="27" cy="14.5" r="3"/><circle cx="38.6" cy="22.5" r="3"/><circle cx="34.2" cy="36.2" r="3"/><circle cx="19.8" cy="36.2" r="3"/><circle cx="15.4" cy="22.5" r="3"/>
+</g>
+<circle cx="27" cy="27" r="4.2" fill="#f0c419" stroke="#8a6d10" stroke-width=".8"/>
+<circle cx="27" cy="27" r="1.6" fill="#4a5568"/>
+<!-- 红色五角星 -->
+<path d="M52 6l2.1 4.3 4.7 0.7-3.4 3.3 0.8 4.7L52 16.8l-4.2 2.2 0.8-4.7-3.4-3.3 4.7-0.7z" fill="#e63946" stroke="#fff" stroke-width=".9"/>
+</svg>
