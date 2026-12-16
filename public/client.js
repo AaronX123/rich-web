@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216c';
+  const CLIENT_VERSION = '20261216d';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -68,6 +68,15 @@
     return state && state.phase !== 'lobby' ? state.players[state.currentIndex] : null;
   }
   function tileAt(i) { return state && state.tiles ? state.tiles[i] : null; }
+  // 只有轮到自己且当前停在商店格时才能打开商店并购买道具
+  function canShopNow() {
+    const me = myPlayer();
+    if (!me || !state || !['roll', 'end'].includes(state.phase)) return false;
+    const cur = currentPlayer();
+    if (!cur || cur.id !== me.id) return false;
+    const here = tileAt(me.position);
+    return !!here && here.type === 'shop';
+  }
 
   function toast(msg, isError) {
     const box = $('#toastBox');
@@ -211,7 +220,7 @@
         desc = '触发一条新闻事件，效果可能影响所有玩家（如股市涨跌、节日福利、世界杯竞猜等）。';
         break;
       case 'shop':
-        desc = '可使用点券购买道具卡：飞弹、乌龟、恶魔、天使、路障。';
+        desc = '停在商店格时可用点券购买道具卡：飞弹、乌龟、恶魔、天使、路障等；离开商店格后无法购买。';
         break;
       case 'jail':
         desc = '被关进监狱，暂停若干回合行动。';
@@ -609,6 +618,7 @@
     let status = '';
     let actions = '';
     let cls = '';
+    const onShop = canShopNow();
 
     if (!state || state.phase === 'lobby') {
       status = '🏠 在大厅等待房主开始游戏…';
@@ -618,7 +628,7 @@
     } else if (!isMine) {
       status = `⏳ 等待 ${cur ? esc(cur.name) : '其他玩家'} 行动…`;
     } else if (state.phase === 'roll') {
-      status = '🎯 轮到你了，掷骰子吧！';
+      status = onShop ? '🛒 你在商店格，可先购买道具再掷骰子' : '🎯 轮到你了，掷骰子吧！';
       actions = `<button class="btn btn-primary" data-action="roll">🎲 掷骰子</button>`;
     } else if (state.phase === 'decision') {
       const pend = state.pending;
@@ -630,13 +640,15 @@
       }
       cls = 'warn';
     } else if (state.phase === 'end') {
-      status = '✨ 行动阶段：可建造 / 用道具，然后结束回合';
+      status = onShop
+        ? '🛒 你在商店格：可购买道具、用道具或建造，然后结束回合'
+        : '✨ 行动阶段：可建造 / 用道具，然后结束回合';
       actions = `<button class="btn btn-green" data-action="endTurn">结束回合 ✔</button>`;
     }
 
     const quick = (isMine && ['roll', 'end'].includes(state.phase)) ? `
       <div class="quick-btns">
-        <button class="btn ${ui.panels.shop ? 'active' : ''}" data-action="togglePanel" data-panel="shop">🛒 商店</button>
+        ${onShop ? `<button class="btn ${ui.panels.shop ? 'active' : ''}" data-action="togglePanel" data-panel="shop">🛒 商店</button>` : ''}
         <button class="btn ${ui.panels.bag ? 'active' : ''}" data-action="togglePanel" data-panel="bag">🎒 道具 ${me && me.items.length ? '(' + me.items.length + ')' : ''}</button>
         <button class="btn ${ui.panels.build ? 'active' : ''}" data-action="togglePanel" data-panel="build">🏗️ 建造</button>
       </div>` : '';
@@ -689,12 +701,16 @@
     const el = $('#actionPanels');
     const me = myPlayer();
     const isMine = !!me && state && currentPlayer() && me.id === currentPlayer().id && ['roll', 'end'].includes(state.phase);
+    const shopReady = isMine && canShopNow();
+    // 离开商店格后自动关闭商店面板，避免在普通地块继续购买
+    if (ui.panels.shop && !shopReady) ui.panels.shop = false;
     if (!isMine) { el.innerHTML = ''; return; }
     const items = (state.config && state.config.items) || [];
     const parts = [];
 
-    if (ui.panels.shop) {
+    if (ui.panels.shop && shopReady) {
       parts.push(`<div class="action-panel"><h4>🛒 道具商店（点券：${me.tickets}）</h4>
+        <div class="empty-hint" style="margin-bottom:8px">你正停在商店格，可用点券购买道具；离开商店后无法购买。</div>
         <div class="item-grid">${items.map((it) => itemCardHtml(it, 'shop')).join('')}</div></div>`);
     }
     if (ui.panels.bag) {
@@ -1164,6 +1180,22 @@
           }
           break;
         }
+        case 'shopVisit': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (e.playerId === myId) {
+            toast('🛒 来到商店，可用点券购买道具');
+            // 等移动动画结束后自动展开商店面板
+            runAnimation(() => {
+              if (!state || !['roll', 'end'].includes(state.phase) || !canShopNow()) return;
+              ui.panels.shop = true;
+              renderCenter();
+              renderPanels();
+            });
+          } else if (p) {
+            showNotice('🛒', `<b style="color:${p.color}">${esc(p.name)}</b> 来到商店`, 'item');
+          }
+          break;
+        }
         case 'itemUse': {
           const actor = state.players.find((x) => x.id === e.playerId);
           const item = ((state.config && state.config.items) || []).find((i) => i.id === e.itemId);
@@ -1417,6 +1449,10 @@
         break;
       case 'togglePanel': {
         const panel = target.dataset.panel;
+        if (panel === 'shop' && !canShopNow()) {
+          toast('🛒 只有停在商店格时才能打开商店', true);
+          break;
+        }
         ui.panels[panel] = !ui.panels[panel];
         renderCenter();
         renderPanels();

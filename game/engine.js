@@ -609,6 +609,7 @@ class Game {
         break;
       case 'shop':
         this.log(`${player.name} 来到商店，可以购买道具卡`, 'system');
+        this.emitEvent('shopVisit', { playerId: player.id, tileIndex: idx });
         break;
       case 'jail': {
         const turns = Math.max(1, 3 - (player.skill === 'shortJail' ? 1 : 0));
@@ -1349,6 +1350,11 @@ class Game {
     if (!player || player.bankrupt) return { ok: false, msg: '你已出局' };
     if (this.getCurrent() !== player || !['roll', 'end'].includes(this.state.phase)) {
       return { ok: false, msg: '只能在自己回合购买道具' };
+    }
+    // 只有当前停在商店格时才能购买道具，不能在任意地块远程购买
+    const here = this.tiles()[player.position];
+    if (!here || here.type !== 'shop') {
+      return { ok: false, msg: '只有停在商店格时才能购买道具' };
     }
     const item = ITEMS.find((i) => i.id === itemId);
     if (!item) return { ok: false, msg: '道具不存在' };
