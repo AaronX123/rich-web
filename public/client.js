@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217b';
+  const CLIENT_VERSION = '20261217c';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -1423,6 +1423,8 @@
         }
         case 'status': {
           playSound('special');
+          // 坐牢流程：大富翁4 prison_utils 警车动画 Data#538 配 Effect#94（警笛），入狱时额外播一次
+          if (e.label === '监狱') playSound('police');
           const p = state.players.find((x) => x.id === e.playerId);
           if (!p) break;
           const jail = e.label === '监狱';
