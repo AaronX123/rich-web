@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217e';
+  const CLIENT_VERSION = '20261217f';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -343,6 +343,12 @@
     const n = state && Number(state.diceCount);
     return DEFAULT_DICE_OPTIONS.includes(n) ? n : (rules().defaultDice || 2);
   }
+  // 玩家实际骰子数：坐骑覆盖房间设置（机车 2 颗 / 汽车 3 颗，与大富翁4 一致）
+  function playerDiceCount(p) {
+    if (p && p.vehicle === 'car') return 3;
+    if (p && p.vehicle === 'bike') return 2;
+    return diceCountOf();
+  }
   // 当前初始资金（大厅可设置）
   function startMoneyOf() {
     const n = state && Number(state.startMoney);
@@ -438,10 +444,30 @@
     }
     return { desc, rows };
   }
+  // 地块上的路面陷阱（地雷 / 定时炸弹 / 旧版路障）说明
+  function tileTrapsHtml(st) {
+    if (!st) return '';
+    const ownerName = (ownerId) => {
+      const o = ownerId ? state.players.find((p) => p.id === ownerId) : null;
+      return o ? `<b style="color:${o.color}">${esc(o.name)}</b> 的` : '';
+    };
+    const parts = [];
+    if (st.blockade) {
+      parts.push(`<div class="tile-info__blockade">🛑 ${ownerName(st.blockade.ownerId)}路障：经过者赔付 <b>${money(st.blockade.amount)}</b>（触发后消失）</div>`);
+    }
+    if (st.mine) {
+      parts.push(`<div class="tile-info__blockade">💣 ${ownerName(st.mine.ownerId)}地雷：停在此格会爆炸，住院 3 回合（乌咪放置时 +1）</div>`);
+    }
+    if (st.timebomb) {
+      parts.push(`<div class="tile-info__blockade">⏱️ ${ownerName(st.timebomb.ownerId)}定时炸弹：踩中者携带并倒计时 38 步，爆炸后住院 5 回合、脚下地块降 1 级（乌咪放置时 +1）</div>`);
+    }
+    return parts.join('');
+  }
+
   function tileInfoContent(idx) {
     const t = tileAt(idx);
     if (!t) return '';
-    const st = state.tileState[idx] || { ownerId: null, level: 0, blockade: null };
+    const st = state.tileState[idx] || { ownerId: null, level: 0, blockade: null, mine: null, timebomb: null };
     const me = myPlayer();
     const R = rules();
     const isProp = t.type === 'property';
@@ -512,13 +538,7 @@
         );
       }
 
-      const blockadeHtml = st.blockade
-        ? (() => {
-            const bo = state.players.find((p) => p.id === st.blockade.ownerId);
-            return `<div class="tile-info__blockade">🛑 ${bo ? `<b style="color:${bo.color}">${esc(bo.name)}</b> 的` : ''}` +
-              `路障：经过者赔付 <b>${money(st.blockade.amount)}</b>（触发后消失）</div>`;
-          })()
-        : '';
+      const blockadeHtml = tileTrapsHtml(st);
 
       body =
         ownerLine +
@@ -530,13 +550,7 @@
         `<div class="tile-info__hint">只有停在自己的土地时才会询问是否升级，每次最多升 1 级，最高 ${maxLevel} 级。集齐同色区后租金 ×2。</div>`;
     } else {
       const info = specialTileInfo(t);
-      const blockadeHtml = st.blockade
-        ? (() => {
-            const bo = state.players.find((p) => p.id === st.blockade.ownerId);
-            return `<div class="tile-info__blockade">🛑 ${bo ? `<b style="color:${bo.color}">${esc(bo.name)}</b> 的` : ''}` +
-              `路障：经过者赔付 <b>${money(st.blockade.amount)}</b>（触发后消失）</div>`;
-          })()
-        : '';
+      const blockadeHtml = tileTrapsHtml(st);
       body =
         `<p class="tile-info__desc">${esc(info.desc)}</p>` +
         blockadeHtml +
@@ -628,6 +642,7 @@
         `<div class="tile__icon">${tileIconHtml(t)}</div>` +
         `<div class="tile__name">${esc(t.name)}</div>` +
         (t.price ? `<div class="tile__price">${money(t.price)}</div>` : '') +
+        `<div class="tile__trap"></div>` +
         `<div class="tile__level"></div>` +
         `<div class="tile__tail"></div><div class="tile__pieces"></div>`;
       board.appendChild(d);
@@ -657,6 +672,12 @@
       if (lv > 0) d.classList.add('lv-' + lv);
       const levelEl = d.querySelector('.tile__level');
       if (levelEl) levelEl.textContent = lv > 0 ? 'Lv.' + lv : '';
+      const trapEl = d.querySelector('.tile__trap');
+      if (trapEl) {
+        trapEl.innerHTML =
+          (st.mine ? '<span title="地雷：停在此格爆炸并住院 3 回合">💣</span>' : '') +
+          (st.timebomb ? '<span title="定时炸弹：踩中者携带 38 步后爆炸">⏱️</span>' : '');
+      }
       d.title = lv > 0 ? `点击查看地块详情（${lv} 级）` : '点击查看地块详情';
       d.classList.toggle('blockaded', !!st.blockade);
       d.classList.toggle('blockade-mine', !!st.blockade && st.blockade.ownerId === myId);
@@ -843,8 +864,8 @@
       </div>` : '';
 
     const mapName = (state.map && state.map.name) || '大富翁';
-    const diceCount = diceCountOf();
-    const shownDice = (ui.dice && ui.dice.length === diceCount)
+    const diceCount = playerDiceCount(cur);
+    const shownDice = (ui.dice && ui.dice.length)
       ? ui.dice
       : Array.from({ length: diceCount }, () => 1);
     el.innerHTML = `
@@ -855,7 +876,7 @@
       <div class="status-line ${cls}">${status}</div>
       <div class="main-actions">${actions}</div>
       ${quick}
-      <div class="center-sub">初始资金 ${money(startMoneyOf())} · 经过起点工资 ${money(startSalaryOf())} · 每回合掷 ${diceCount} 颗骰子 · ${Number(state.winMoney) > 0
+      <div class="center-sub">初始资金 ${money(startMoneyOf())} · 经过起点工资 ${money(startSalaryOf())} · 每回合掷 ${diceCount} 颗骰子${cur && cur.vehicle ? `（${cur.vehicle === 'car' ? '🚗 汽车' : '🛵 机车'}）` : ''} · ${Number(state.winMoney) > 0
         ? `率先拥有 ${money(state.winMoney)} 资金即获胜`
         : '集齐同色区租金翻倍'}</div>
     `;
@@ -909,7 +930,11 @@
         const item = items.find((i) => i.id === id);
         return item ? itemCardHtml({ ...item, name: item.name + ' ×' + counts[id] }, 'use') : '';
       }).join('');
+      const vehicleText = me.vehicle
+        ? (me.vehicle === 'car' ? '🚗 汽车' : '🛵 机车')
+        : '';
       parts.push(`<div class="action-panel"><h4>🎒 我的道具</h4>
+        ${vehicleText ? `<div class="vehicle-line">当前座驾：${vehicleText}（每回合 ${playerDiceCount(me)} 颗骰子）<button class="btn btn-sm btn-ghost" data-action="dismount">下车</button></div>` : ''}
         ${cards ? `<div class="item-grid">${cards}</div>` : '<div class="empty-hint">背包空空，去商店逛逛吧。</div>'}</div>`);
     }
     el.innerHTML = parts.join('');
@@ -923,6 +948,8 @@
       const tags = [];
       if (p.jailTurns > 0) tags.push(`<span class="status-tag">${esc(p.statusLabel || '监狱')} ${p.jailTurns}</span>`);
       if (p.skipTurns > 0) tags.push(`<span class="status-tag">🐢 ${p.skipTurns}</span>`);
+      if (p.vehicle) tags.push(`<span class="status-tag">${p.vehicle === 'car' ? '🚗 汽车' : '🛵 机车'}</span>`);
+      if (p.bomb) tags.push(`<span class="status-tag">⏱️ ${p.bomb.steps}</span>`);
       if (p.blockade) tags.push('<span class="status-tag">🛑 路障</span>');
       const pos = tileAt(p.position);
       return `<div class="player-card ${currentPlayer() && currentPlayer().id === p.id ? 'current' : ''} ${p.bankrupt ? 'bankrupt' : ''}">
@@ -1167,6 +1194,22 @@
       return;
     }
 
+    if (ui.modal && ui.modal.kind === 'dicePick') {
+      layer.classList.remove('hidden');
+      layer.innerHTML = `<div class="modal">
+        <div class="modal__icon">🎲</div>
+        <h2>遥控骰子</h2>
+        <p>选择本回合要走的点数（1~6 点，单颗骰）</p>
+        <div class="modal__actions">
+          ${[1, 2, 3, 4, 5, 6].map((n) =>
+            `<button class="btn btn-gold" data-action="pickDice" data-step="${n}">${DICE[n]} ${n}</button>`
+          ).join('')}
+          <button class="btn btn-ghost" data-action="closeModal">取消</button>
+        </div>
+      </div>`;
+      return;
+    }
+
     if (ui.modal && ui.modal.kind === 'win') {
       const winner = state.players.find((p) => p.id === ui.modal.playerId);
       const isHost = isHostNow();
@@ -1400,9 +1443,49 @@
               `<b style="color:${actor.color}">${esc(actor.name)}</b> 对 <b style="color:${target.color}">${esc(target.name)}</b> 使用「${esc(item.name)}」`,
               'item');
           } else {
+            const extraText = e.itemId === 'remoteDice' && e.steps ? `（指定 ${e.steps} 点）` : '';
             showNotice(item.icon,
-              `<b style="color:${actor.color}">${esc(actor.name)}</b> 使用「${esc(item.name)}」`,
+              `<b style="color:${actor.color}">${esc(actor.name)}</b> 使用「${esc(item.name)}」${extraText}`,
               'item');
+          }
+          break;
+        }
+        case 'mineHit': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          const owner = e.ownerId ? state.players.find((x) => x.id === e.ownerId) : null;
+          if (p) {
+            showNotice('💣', `<b style="color:${p.color}">${esc(p.name)}</b> 踩中${owner ? ` <b style="color:${owner.color}">${esc(owner.name)}</b> 的` : ''}地雷，被炸进医院（${e.days} 回合）`, 'bad');
+            const ga = audioApi();
+            const gv = voicesApi();
+            if (ga && gv && p.characterId && ga.voice) {
+              const v = gv.toolVoice(p.characterId, 15); // 原版：踩中地雷的受害人台词
+              if (v != null) ga.voice(v);
+            }
+          }
+          break;
+        }
+        case 'bomb': {
+          const p = state.players.find((x) => x.id === e.playerId);
+          if (e.action === 'attach') {
+            const owner = e.ownerId ? state.players.find((x) => x.id === e.ownerId) : null;
+            if (p) {
+              showNotice('⏱️', `<b style="color:${p.color}">${esc(p.name)}</b> 捡起${owner ? ` <b style="color:${owner.color}">${esc(owner.name)}</b> 的` : ''}定时炸弹，倒计时 <b class="amt">${e.steps}</b> 步`, 'bad');
+              const ga = audioApi();
+              const gv = voicesApi();
+              if (ga && gv && p.characterId && ga.voice) {
+                const v = gv.toolVoice(p.characterId, 16); // 原版：捡到定时炸弹的受害人台词
+                if (v != null) ga.voice(v);
+              }
+            }
+          } else if (e.action === 'pass') {
+            const from = state.players.find((x) => x.id === e.fromId);
+            if (p) {
+              showNotice('⏱️', `<b style="color:${from ? from.color : '#333'}">${esc(from ? from.name : '?')}</b> 把定时炸弹传给了 <b style="color:${p.color}">${esc(p.name)}</b>（剩 ${e.steps} 步）`, 'bad');
+            }
+          } else if (e.action === 'explode') {
+            if (p) {
+              showNotice('💥', `<b style="color:${p.color}">${esc(p.name)}</b> 身上的定时炸弹爆炸了！`, 'bad');
+            }
           }
           break;
         }
@@ -1679,7 +1762,16 @@
         break;
       case 'useItem': {
         const item = (state.config.items || []).find((i) => i.id === target.dataset.item);
-        if (item && item.target) {
+        if (item && item.id === 'remoteDice') {
+          if (state.phase !== 'roll') {
+            toast('🎲 遥控骰子要在掷骰前使用', true);
+            break;
+          }
+          ui.modal = { kind: 'dicePick', itemId: item.id };
+          renderModal();
+        } else if (item && item.id === 'robot' && state.phase !== 'roll') {
+          toast('🤖 机器娃娃要在掷骰前使用', true);
+        } else if (item && item.target) {
           ui.modal = { kind: 'target', itemId: item.id };
           renderModal();
         } else {
@@ -1687,6 +1779,13 @@
         }
         break;
       }
+      case 'pickDice':
+        ui.modal = null;
+        act('useItem', { itemId: 'remoteDice', steps: Number(target.dataset.step) });
+        break;
+      case 'dismount':
+        act('dismount');
+        break;
       case 'targetPlayer':
         ui.modal = null;
         act('useItem', { itemId: target.dataset.item, targetId: target.dataset.target });

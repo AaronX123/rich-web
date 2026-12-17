@@ -14,8 +14,14 @@ const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const randInt = (n) => Math.floor(Math.random() * n);
 const pick = (arr) => arr[randInt(arr.length)];
 const fmt = (n) => Number(n).toLocaleString('zh-CN');
-// 每格动态状态：地主、建筑等级、路障、当前地价（新闻事件会改变地价）
-const makeTileStates = (tiles) => tiles.map((t) => ({ ownerId: null, level: 0, blockade: null, price: t.price || 0 }));
+// 每格动态状态：地主、建筑等级、路障、地雷、定时炸弹、当前地价（新闻事件会改变地价）
+const makeTileStates = (tiles) => tiles.map((t) => ({
+  ownerId: null, level: 0, blockade: null, mine: null, timebomb: null, price: t.price || 0,
+}));
+const ROBOT_STEPS = 9;           // 机器娃娃前进格数（原版 05 §3.1）
+const BOMB_STEPS = 38;           // 定时炸弹倒计时步数（原版 0x26）
+const MINE_HOSPITAL_DAYS = 3;    // 地雷爆炸住院天数（原版 05 §3.3）
+const BOMB_HOSPITAL_DAYS = 5;    // 定时炸弹爆炸住院天数（原版 05 §3.4）
 
 class Game {
   constructor(io) {
@@ -256,6 +262,8 @@ class Game {
       tickets: START_TICKETS,
       position: 0,
       items: [],
+      vehicle: null,       // 乘坐的载具：null | 'bike'（机车，2 颗骰）| 'car'（汽车，3 颗骰）
+      bomb: null,          // 身上的定时炸弹：null | { steps, ownerId }
       jailTurns: 0,
       statusLabel: '',
       skipTurns: 0,
@@ -344,6 +352,8 @@ class Game {
       p.position = 0;
       p.money = this.initialMoneyFor(p.skill);
       p.tickets = START_TICKETS;
+      p.vehicle = null;
+      p.bomb = null;
     });
     this.state.phase = 'roll';
     this.state.currentIndex = 0;
@@ -367,13 +377,17 @@ class Game {
     player.bankrupt = true;
     player.money = 0;
     player.items = [];
-    // 土地收归银行
+    player.vehicle = null;
+    player.bomb = null;
+    // 土地收归银行，自己布置的地雷 / 定时炸弹一并清除
     this.state.tileState.forEach((st) => {
       if (st.ownerId === player.id) {
         st.ownerId = null;
         st.level = 0;
-        st.blockade = null;
       }
+      if (st.blockade && st.blockade.ownerId === player.id) st.blockade = null;
+      if (st.mine && st.mine.ownerId === player.id) st.mine = null;
+      if (st.timebomb && st.timebomb.ownerId === player.id) st.timebomb = null;
     });
     this.log(`${player.name} 破产出局了！名下土地已收归银行。`, 'danger');
     if (!silent) this.emitEvent('bankrupt', { playerId: player.id });
@@ -381,6 +395,21 @@ class Game {
 
   checkBankrupt(player) {
     if (player && !player.bankrupt && player.money < 0) this.declareBankrupt(player);
+  }
+
+  // 当前玩家每回合骰子数：载具优先（机车 2 颗 / 汽车 3 颗，原版 05 §3.5），否则用房间设置
+  diceCountFor(player) {
+    if (player && player.vehicle === 'car') return 3;
+    if (player && player.vehicle === 'bike') return 2;
+    return DICE_OPTIONS.includes(this.state.diceCount) ? this.state.diceCount : DEFAULT_DICE;
+  }
+
+  // 毁车：入狱、住院、被炸时载具直接损毁（不返还背包，原版 05 §3.3~§3.6）
+  destroyVehicle(player) {
+    if (!player || !player.vehicle) return;
+    const name = player.vehicle === 'car' ? '汽车' : '机车';
+    player.vehicle = null;
+    this.log(`${player.name} 的${name}被毁了！`, 'danger');
   }
 
   finishWin(winnerId, reason, logText) {
@@ -509,21 +538,52 @@ class Game {
     this.broadcast();
   }
 
-  rollDice(playerId) {
+  // 掷骰前进：forcedSteps 用于遥控骰子（单颗骰，指定 1~6 点）
+  rollDice(playerId, forcedSteps) {
     const p = this.assertTurn(playerId, ['roll']);
     if (!p) return { ok: false, msg: '现在不是你的掷骰回合' };
 
-    const count = DICE_OPTIONS.includes(this.state.diceCount) ? this.state.diceCount : DEFAULT_DICE;
-    const dice = [];
-    for (let i = 0; i < count; i++) dice.push(randInt(6) + 1);
+    let dice;
+    if (forcedSteps != null) {
+      const fixed = Math.floor(Number(forcedSteps));
+      if (!(fixed >= 1 && fixed <= 6)) return { ok: false, msg: '遥控骰子只能指定 1~6 点' };
+      dice = [fixed];
+    } else {
+      const count = this.diceCountFor(p);
+      dice = [];
+      for (let i = 0; i < count; i++) dice.push(randInt(6) + 1);
+    }
     const total = dice.reduce((sum, v) => sum + v, 0);
     const bonus = p.skill === 'sprint' ? 1 : 0; // 小丹尼：每次掷骰额外前进 1 格
     const steps = total + bonus;
     const old = p.position;
-    const newPos = (old + steps) % this.n();
-    const passed = old + steps >= this.n();
+
+    // 逐格前进：携带定时炸弹时每走 1 步倒计时 -1；归零爆炸，未归零则传递给经过/停留格上的其他玩家
     const path = [];
-    for (let i = 1; i <= steps; i++) path.push((old + i) % this.n());
+    let exploded = false;
+    let explosionTile = -1;
+    for (let i = 1; i <= steps; i++) {
+      const idx = (old + i) % this.n();
+      path.push(idx);
+      if (!p.bomb) continue;
+      p.bomb.steps -= 1;
+      if (p.bomb.steps <= 0) {
+        exploded = true;
+        explosionTile = idx;
+        break;
+      }
+      const other = this.activePlayers().find((o) => o.id !== p.id && o.position === idx && !o.bomb);
+      if (other) {
+        other.bomb = p.bomb;
+        p.bomb = null;
+        this.log(`${p.name} 经过 ${other.name}，把定时炸弹传了过去（剩 ${other.bomb.steps} 步）`, 'danger');
+        this.emitEvent('bomb', { action: 'pass', fromId: p.id, playerId: other.id, steps: other.bomb.steps, tileIndex: idx });
+      }
+    }
+
+    const stepsMoved = path.length;
+    const newPos = exploded ? explosionTile : (old + steps) % this.n();
+    const passed = old + stepsMoved >= this.n();
 
     let salary = 0;
     if (passed) {
@@ -534,11 +594,31 @@ class Game {
 
     p.position = newPos;
     this.emitEvent('roll', { playerId: p.id, dice, path, from: old, passed, salary, to: newPos });
-    this.log(`${p.name} 掷出 ${dice.join(' + ')}${bonus ? ' + 1（技能）' : ''} = ${steps}，来到「${this.tiles()[newPos].name}」`, 'roll');
+    this.log(`${p.name} 掷出 ${dice.join(' + ')}${bonus ? ' + 1（技能）' : ''} = ${steps}${exploded ? `（第 ${stepsMoved} 步时炸弹爆炸，停在「${this.tiles()[newPos].name}」）` : ''}，来到「${this.tiles()[newPos].name}」`, 'roll');
 
     // 先判断工资是否让玩家达标；已分出胜负则不再结算落地格
     this.checkWin();
-    if (this.state.phase !== 'over') {
+    if (exploded) {
+      if (this.state.phase !== 'over') {
+        const tile = this.tiles()[explosionTile];
+        const st = this.state.tileState[explosionTile];
+        const bombOwner = p.bomb && p.bomb.ownerId ? this.getPlayer(p.bomb.ownerId) : null;
+        const days = BOMB_HOSPITAL_DAYS + (bombOwner && bombOwner.skill === 'trapBoost' ? 1 : 0);
+        p.bomb = null;
+        if (tile.type === 'property' && st.level > 0) {
+          st.level -= 1;
+          this.log(`💥 爆炸炸毁了「${tile.name}」一层建筑（降为 ${st.level} 级）`, 'danger');
+        }
+        this.log(`💥 ${p.name} 身上的定时炸弹爆炸了！`, 'danger');
+        this.emitEvent('bomb', { action: 'explode', playerId: p.id, ownerId: bombOwner ? bombOwner.id : null, tileIndex: explosionTile, level: st.level, days });
+        this.setStatus(p, 'hospital', days, false);
+        this.checkBankrupt(p);
+        if (this.state.phase !== 'over' && p.jailTurns > 0 && (p.statusLabel === '监狱' || p.statusLabel === '医院')) {
+          this.log(`${p.name} ${p.statusLabel === '监狱' ? '入狱' : '住院'}，立即结束回合`, 'system');
+          this.advance();
+        }
+      }
+    } else if (this.state.phase !== 'over') {
       this.resolveLanding(p, 0);
       if (this.state.phase !== 'over') {
         // 进入监狱或住院：立即结束本回合，直接轮到下一位玩家
@@ -573,6 +653,27 @@ class Game {
       st.blockade = null;
     }
     if (player.bankrupt) return;
+
+    // 地雷：停在该格时爆炸 → 毁车、住院 3 回合，不结算该格（原版 05 §3.3）
+    if (st.mine) {
+      const mineOwner = st.mine.ownerId ? this.getPlayer(st.mine.ownerId) : null;
+      st.mine = null;
+      const days = MINE_HOSPITAL_DAYS + (mineOwner && mineOwner.skill === 'trapBoost' ? 1 : 0);
+      this.log(`${player.name} 踩中${mineOwner ? ' ' + mineOwner.name + ' ' : ''}的地雷，被炸进医院！`, 'danger');
+      this.emitEvent('mineHit', { playerId: player.id, ownerId: mineOwner ? mineOwner.id : null, tileIndex: idx, days });
+      this.setStatus(player, 'hospital', days, false);
+      this.checkBankrupt(player);
+      this.checkWin();
+      return;
+    }
+    // 定时炸弹：停在该格且身上还没有炸弹时背走（原版 05 §3.4）
+    if (st.timebomb && !player.bomb) {
+      const bombOwner = st.timebomb.ownerId ? this.getPlayer(st.timebomb.ownerId) : null;
+      st.timebomb = null;
+      player.bomb = { steps: BOMB_STEPS, ownerId: bombOwner ? bombOwner.id : null };
+      this.log(`${player.name} 捡起${bombOwner ? ' ' + bombOwner.name + ' ' : ''}的定时炸弹，${BOMB_STEPS} 步后爆炸！`, 'danger');
+      this.emitEvent('bomb', { action: 'attach', playerId: player.id, ownerId: bombOwner ? bombOwner.id : null, steps: BOMB_STEPS, tileIndex: idx });
+    }
 
     switch (tile.type) {
       case 'property': {
@@ -629,6 +730,7 @@ class Game {
         const turns = Math.max(1, 3 - (player.skill === 'shortJail' ? 1 : 0));
         player.jailTurns = turns;
         player.statusLabel = '监狱';
+        this.destroyVehicle(player);
         this.log(`${player.name} 被关进监狱 ${turns} 回合`, 'danger');
         this.emitEvent('status', { playerId: player.id, label: '监狱', turns });
         break;
@@ -637,6 +739,7 @@ class Game {
         const turns = Math.max(1, 2 - (player.skill === 'shortJail' ? 1 : 0));
         player.jailTurns = turns;
         player.statusLabel = '医院';
+        this.destroyVehicle(player);
         this.log(`${player.name} 住院 ${turns} 回合`, 'danger');
         this.emitEvent('status', { playerId: player.id, label: '医院', turns });
         break;
@@ -757,6 +860,7 @@ class Game {
     if (add) player.jailTurns = Math.max(0, player.jailTurns) + turns;
     else player.jailTurns = turns;
     player.statusLabel = label;
+    if (!add) this.destroyVehicle(player);
     const idx = this.specialTileIndex(kind);
     const prevPos = player.position;
     const moved = prevPos !== idx;
@@ -1379,13 +1483,94 @@ class Game {
     return { ok: true };
   }
 
-  useItem(playerId, itemId, targetId) {
-    const player = this.assertTurn(playerId, ['end']);
-    if (!player) return { ok: false, msg: '只能在自己回合的行动阶段使用道具' };
+  // 下车：机车/汽车放回背包，骰子数恢复房间设置
+  dismount(playerId) {
+    const player = this.assertTurn(playerId, ['roll', 'end']);
+    if (!player) return { ok: false, msg: '只能在自己回合下车' };
+    if (!player.vehicle) return { ok: false, msg: '你现在没有乘坐载具' };
+    const vehicle = player.vehicle;
+    player.vehicle = null;
+    if (vehicle === 'bike' || vehicle === 'car') player.items.push(vehicle);
+    this.log(`${player.name} 从${vehicle === 'car' ? '汽车' : '机车'}上下来，载具放回道具背包`, 'item');
+    this.broadcast();
+    return { ok: true };
+  }
+
+  // 机器娃娃（原版道具 ID1）：从当前位置前进 9 格，清除沿途路障 / 地雷 / 定时炸弹，再结算落点
+  useRobot(player) {
+    const old = player.position;
+    const path = [];
+    let cleared = 0;
+    for (let i = 1; i <= ROBOT_STEPS; i++) {
+      const idx = (old + i) % this.n();
+      path.push(idx);
+      const st = this.state.tileState[idx];
+      if (st.blockade) { st.blockade = null; cleared += 1; }
+      if (st.mine) { st.mine = null; cleared += 1; }
+      if (st.timebomb) { st.timebomb = null; cleared += 1; }
+    }
+    const passed = old + ROBOT_STEPS >= this.n();
+    if (passed) {
+      const salary = this.salaryFor(player);
+      player.money += salary;
+      this.log(`${player.name} 经过起点，获得工资 ¥${fmt(salary)}`, 'money');
+    }
+    player.position = (old + ROBOT_STEPS) % this.n();
+    this.log(`🤖 ${player.name} 放出机器娃娃前进 ${ROBOT_STEPS} 格${cleared ? `，清除了沿途 ${cleared} 个路面陷阱` : ''}`, 'item');
+    this.emitEvent('move', { playerId: player.id, path, from: old, to: player.position, robot: true, cleared });
+    this.checkWin();
+    if (this.state.phase !== 'over') {
+      this.resolveLanding(player, 0);
+      if (this.state.phase !== 'over') {
+        if (player.jailTurns > 0 && (player.statusLabel === '监狱' || player.statusLabel === '医院')) {
+          this.log(`${player.name} ${player.statusLabel === '监狱' ? '入狱' : '住院'}，立即结束回合`, 'system');
+          this.advance();
+        } else if (this.state.phase === 'roll') {
+          this.state.phase = 'end';
+        }
+      }
+    }
+    this.broadcast();
+  }
+
+  // 各道具可使用的阶段：遥控骰子/机器娃娃限定掷骰前，其余掷骰前或行动阶段均可
+  itemPhases(itemId) {
+    if (itemId === 'remoteDice' || itemId === 'robot') return ['roll'];
+    return ['roll', 'end'];
+  }
+
+  useItem(playerId, itemId, targetId, extra) {
+    const player = this.getPlayer(playerId);
+    if (!player || player.bankrupt) return { ok: false, msg: '你已出局' };
+    if (this.getCurrent() !== player) return { ok: false, msg: '只能在自己回合使用道具' };
     const item = ITEMS.find((i) => i.id === itemId);
     if (!item) return { ok: false, msg: '道具不存在' };
-    const idx = player.items.indexOf(itemId);
-    if (idx < 0) return { ok: false, msg: '你没有这个道具' };
+    const ownIdx = player.items.indexOf(itemId);
+    if (ownIdx < 0) return { ok: false, msg: '你没有这个道具' };
+
+    const phases = this.itemPhases(itemId);
+    if (!phases.includes(this.state.phase)) {
+      return {
+        ok: false,
+        msg: itemId === 'remoteDice' ? '遥控骰子要在掷骰前使用'
+          : itemId === 'robot' ? '机器娃娃要在掷骰前使用'
+            : '现在不能使用道具',
+      };
+    }
+
+    const hereIdx = player.position;
+    const hereState = this.state.tileState[hereIdx];
+    if (item.id === 'mine' && hereState.mine) return { ok: false, msg: '这里已经有地雷了' };
+    if (item.id === 'timebomb' && hereState.timebomb) return { ok: false, msg: '这里已经有定时炸弹了' };
+    if ((item.id === 'bike' || item.id === 'car') && player.vehicle === item.id) {
+      return { ok: false, msg: item.id === 'bike' ? '你已经骑着机车了' : '你已经开着汽车了' };
+    }
+
+    let stepsExtra = null;
+    if (item.id === 'remoteDice') {
+      stepsExtra = Math.floor(Number(extra && extra.steps));
+      if (!(stepsExtra >= 1 && stepsExtra <= 6)) return { ok: false, msg: '请选择 1~6 的点数' };
+    }
 
     let target = null;
     if (item.target) {
@@ -1395,16 +1580,50 @@ class Game {
       }
     }
 
-    player.items.splice(idx, 1);
+    // 遥控骰子：消耗后直接用指定点数掷骰（rollDice 内会按骰子流程结算并广播）
+    if (item.id === 'remoteDice') {
+      player.items.splice(ownIdx, 1);
+      this.emitEvent('itemUse', { playerId: player.id, itemId, targetId: null, steps: stepsExtra });
+      return this.rollDice(playerId, stepsExtra);
+    }
+
+    // 机器娃娃：消耗后前进 9 格并清扫沿途陷阱（内部 resolveLanding + broadcast）
+    if (item.id === 'robot') {
+      player.items.splice(ownIdx, 1);
+      this.emitEvent('itemUse', { playerId: player.id, itemId, targetId: null });
+      this.useRobot(player);
+      return { ok: true };
+    }
+
+    player.items.splice(ownIdx, 1);
     const mult = player.skill === 'itemBoost' ? 2 : 1;
 
     switch (item.id) {
+      case 'mine': {
+        hereState.mine = { ownerId: player.id };
+        this.log(`${player.name} 在「${this.tiles()[hereIdx].name}」埋下了地雷`, 'item');
+        break;
+      }
+      case 'timebomb': {
+        hereState.timebomb = { ownerId: player.id };
+        this.log(`${player.name} 在「${this.tiles()[hereIdx].name}」放置了定时炸弹`, 'item');
+        break;
+      }
+      case 'bike':
+      case 'car': {
+        const prev = player.vehicle;
+        if (prev === 'bike' || prev === 'car') player.items.push(prev); // 换乘：旧载具放回背包
+        player.vehicle = item.id;
+        this.log(`${player.name} ${item.id === 'bike' ? '骑上了机车（每回合 2 颗骰子）' : '开上了汽车（每回合 3 颗骰子）'}`, 'item');
+        break;
+      }
       case 'missile': {
         const amount = 1000 * mult;
         target.money -= amount;
         const turns = Math.max(1, 2 - (target.skill === 'shortJail' ? 1 : 0));
         target.jailTurns = Math.max(target.jailTurns, turns);
         target.statusLabel = '医院';
+        this.destroyVehicle(target);
         const hospitalIdx = this.specialTileIndex('hospital');
         const targetPrev = target.position;
         target.position = hospitalIdx;
@@ -1418,27 +1637,6 @@ class Game {
       case 'turtle': {
         target.skipTurns += 2;
         this.log(`${player.name} 对 ${target.name} 使用乌龟，跳过 2 回合`, 'item');
-        break;
-      }
-      case 'devil': {
-        const amount = 800 * mult;
-        target.money -= amount;
-        this.log(`${player.name} 对 ${target.name} 使用恶魔，损失 ¥${fmt(amount)}`, 'danger');
-        this.checkBankrupt(target);
-        break;
-      }
-      case 'angel':
-        player.money += 1000;
-        player.jailTurns = 0;
-        player.skipTurns = 0;
-        player.statusLabel = '';
-        this.log(`${player.name} 受到天使庇佑，获得 ¥1000 并解除异常状态`, 'money');
-        break;
-      case 'roadblock': {
-        // 乌咪：路障赔付金额 +50%
-        const amount = Math.round(600 * (player.skill === 'blockadeBoost' ? 1.5 : 1));
-        this.state.tileState[player.position].blockade = { ownerId: player.id, amount };
-        this.log(`${player.name} 在「${this.tiles()[player.position].name}」设置了路障（赔付 ¥${fmt(amount)}）`, 'item');
         break;
       }
       default:

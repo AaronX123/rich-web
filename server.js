@@ -89,7 +89,13 @@ io.on('connection', (socket) => {
   socket.on('useItem', (payload, cb) => {
     const itemId = payload && payload.itemId;
     const targetId = payload && payload.targetId;
-    reply(cb, game.useItem(socket.id, itemId, targetId));
+    const extra = payload && payload.steps != null ? { steps: payload.steps } : null;
+    reply(cb, game.useItem(socket.id, itemId, targetId, extra));
+  });
+
+  socket.on('dismount', (arg, cb) => {
+    const callback = typeof arg === 'function' ? arg : cb;
+    reply(callback, game.dismount(socket.id));
   });
 
   socket.on('endTurn', (arg, cb) => {

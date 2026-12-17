@@ -23,7 +23,7 @@ const START_SALARY_OPTIONS = [1000, 2000, 3000, 5000, 10000];
 const RICH_START_BONUS = 8000;     // 钱夫人技能：初始资金额外加成
 const START_SALARY_BONUS = 1500;   // 阿土伯技能：经过起点额外工资
 // 资源版本号：客户端脚本/样式引用与服务器状态不一致时，浏览器会自动刷新拿新版本
-const ASSET_VERSION = '20261217e';
+const ASSET_VERSION = '20261217f';
 
 // 大厅可选的胜利条件（amount = 0 表示标准模式：淘汰对手或回合上限结算）
 const WIN_CONDITIONS = [
@@ -49,7 +49,7 @@ const CHARACTERS = [
   { id: 'sarah',    name: '莎拉公主', emoji: '👸', color: '#d97a8c', desc: '停在税金格免缴税金',        skill: 'taxFree',        avatar: '/assets/chars/sarah.png' },
   { id: 'miyamoto', name: '宫本宝藏', emoji: '🥋', color: '#1faa4b', desc: '抽奖格奖励翻倍',            skill: 'lotteryBoost',   avatar: '/assets/chars/miyamoto.png' },
   { id: 'tangtang', name: '糖糖',     emoji: '🍬', color: '#d4a017', desc: '商店购买道具 8 折',         skill: 'itemDiscount',   avatar: '/assets/chars/tangtang.png' },
-  { id: 'umi',      name: '乌咪',     emoji: '🌀', color: '#e77c08', desc: '路障赔付金额 +50%',         skill: 'blockadeBoost',  avatar: '/assets/chars/umi.png' },
+  { id: 'umi',      name: '乌咪',     emoji: '🌀', color: '#e77c08', desc: '放置的地雷/定时炸弹让对手多住院 1 回合', skill: 'trapBoost', avatar: '/assets/chars/umi.png' },
   { id: 'mei',      name: '孙小美',   emoji: '🎀', color: '#e8436b', desc: '购买土地享受 8 折',         skill: 'landDiscount',   avatar: '/assets/chars/mei.png' },
   { id: 'danny',    name: '小丹尼',   emoji: '🧢', color: '#2f4bd8', desc: '每次掷骰额外前进 1 格',     skill: 'sprint',         avatar: '/assets/chars/danny.png' },
   { id: 'beibei',   name: '金贝贝',   emoji: '👶', color: '#e5982c', desc: '入狱/住院回合数减少 1',     skill: 'shortJail',      avatar: '/assets/chars/beibei.png' },
@@ -327,11 +327,17 @@ const NEWS_CARDS = [
 
 // ---------- 道具卡 ----------
 const ITEMS = [
-  { id: 'missile',   name: '飞弹', icon: '🚀', cost: 30, target: true,  desc: '目标损失 ¥1000 并住院 2 回合' },
-  { id: 'turtle',    name: '乌龟', icon: '🐢', cost: 20, target: true,  desc: '目标跳过接下来 2 个回合' },
-  { id: 'devil',     name: '恶魔', icon: '😈', cost: 18, target: true,  desc: '目标损失 ¥800' },
-  { id: 'angel',     name: '天使', icon: '😇', cost: 25, target: false, desc: '自己获得 ¥1000 并解除异常状态' },
-  { id: 'roadblock', name: '路障', icon: '🛑', cost: 20, target: false, desc: '在当前格设卡，后来者赔付 ¥600' },
+  // 参照《大富翁4》道具商店（05-tools-and-shop.md §1、§8）：
+  // 机器娃娃(15)、地雷(25)、定时炸弹(25)、遥控骰子(30)、机车(60)、汽车(100)、飞弹(30)、乌龟(20)
+  // 原版的路障、恶魔、天使已下架；价格按本作点券经济做了适配。
+  { id: 'robot',      name: '机器娃娃', icon: '🤖', cost: 15,  target: false, desc: '前进 9 格，并清除沿途的路障、地雷与定时炸弹' },
+  { id: 'mine',       name: '地雷',     icon: '💣', cost: 25,  target: false, desc: '在当前格放置地雷，停在该格的玩家爆炸并住院 3 回合' },
+  { id: 'timebomb',   name: '定时炸弹', icon: '⏱️', cost: 25,  target: false, desc: '在当前格放置定时炸弹：踩中者携带并倒计时 38 步，归零爆炸（住院 5 回合、脚下地块降 1 级），途中遇到其他玩家会转移' },
+  { id: 'remoteDice', name: '遥控骰子', icon: '🎲', cost: 30,  target: false, desc: '掷骰前使用：指定 1~6 点，本回合直接按该点数前进（单颗骰）' },
+  { id: 'bike',       name: '机车',     icon: '🛵', cost: 60,  target: false, desc: '骑上机车：之后每回合掷 2 颗骰子（入狱、住院或被炸会毁车）' },
+  { id: 'car',        name: '汽车',     icon: '🚗', cost: 100, target: false, desc: '开上汽车：之后每回合掷 3 颗骰子（入狱、住院或被炸会毁车）' },
+  { id: 'missile',    name: '飞弹',     icon: '🚀', cost: 30,  target: true,  desc: '目标损失 ¥1000 并住院 2 回合' },
+  { id: 'turtle',     name: '乌龟',     icon: '🐢', cost: 20,  target: true,  desc: '目标跳过接下来 2 个回合' },
 ];
 
 // 发送给浏览器的只读配置

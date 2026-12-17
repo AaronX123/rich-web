@@ -70,14 +70,17 @@
   ];
 
   // 本游戏道具 → 大富翁4 道具 / 卡片位（参照 05-tools-and-shop.md §1、04-cards.md §1）
-  //   飞弹 = 原版道具 ID7（下标 6）；路障 = 原版道具 ID2（下标 1）
-  //   乌龟 = 原版乌龟卡（卡号 30，效果同“每回合只走 1 步/被拖慢”）；恶魔 = 恶魔卡（卡号 10）；天使 = 天使卡（卡号 9）
+  //   工具按原版道具号-1：机器娃娃=1→0、地雷=3→2、定时炸弹=4→3、机车=5→4、汽车=6→5、飞弹=7→6、遥控骰子=8→7
+  //   乌龟 = 原版乌龟卡（卡号 30，效果同“每回合只走 1 步/被拖慢”）
   const ITEM_ALIGN = {
-    missile:   { kind: 'tool', index: 6 }, // 飞弹
-    roadblock: { kind: 'tool', index: 1 }, // 路障
-    turtle:    { kind: 'card', card: 30 }, // 乌龟卡
-    devil:     { kind: 'card', card: 10 }, // 恶魔卡
-    angel:     { kind: 'card', card: 9 },  // 天使卡
+    robot:      { kind: 'tool', index: 0 }, // 机器娃娃
+    mine:       { kind: 'tool', index: 2 }, // 地雷
+    timebomb:   { kind: 'tool', index: 3 }, // 定时炸弹
+    bike:       { kind: 'tool', index: 4 }, // 机车
+    car:        { kind: 'tool', index: 5 }, // 汽车
+    missile:    { kind: 'tool', index: 6 }, // 飞弹
+    remoteDice: { kind: 'tool', index: 7 }, // 遥控骰子
+    turtle:     { kind: 'card', card: 30 }, // 乌龟卡
   };
 
   function charIndex(characterId) {
@@ -123,7 +126,7 @@
     return valid(CARD_VOICE[c][r * 30 + id - 1]);
   }
 
-  // 本游戏道具台词：role 'user' 使用者 | 'victim' 目标（仅乌龟卡原版有受害者台词；恶魔/天使/飞弹无）
+  // 本游戏道具台词：role 'user' 使用者 | 'victim' 目标（工具类原版没有受害者台词，受害者另用 tool 槽 15/16 的受波及台词）
   function itemVoice(characterId, itemId, role) {
     const align = ITEM_ALIGN[itemId];
     if (!align) return null;
