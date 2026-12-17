@@ -16,10 +16,10 @@ fi
 export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME"
 
 JNI_DIR="app/src/main/jniLibs"
-mkdir -p "$JNI_DIR/arm64-v8a" "$JNI_DIR/armeabi-v7a" _dl
+mkdir -p "$JNI_DIR/arm64-v8a" "$JNI_DIR/armeabi-v7a" "$JNI_DIR/x86_64" _dl
 
-# 1) 提取 nodejs-mobile 的 libnode.so（arm64-v8a / armeabi-v7a）
-if [ ! -f "$JNI_DIR/arm64-v8a/libnode.so" ] || [ ! -f "$JNI_DIR/armeabi-v7a/libnode.so" ]; then
+# 1) 提取 nodejs-mobile 的 libnode.so（arm64-v8a / armeabi-v7a / x86_64 模拟器）
+if [ ! -f "$JNI_DIR/arm64-v8a/libnode.so" ] || [ ! -f "$JNI_DIR/armeabi-v7a/libnode.so" ] || [ ! -f "$JNI_DIR/x86_64/libnode.so" ]; then
   TGZ="_dl/nodejs-mobile-react-native-${NODEJS_MOBILE_VERSION}.tgz"
   if [ ! -f "$TGZ" ]; then
     echo "下载 nodejs-mobile ${NODEJS_MOBILE_VERSION} ..."
@@ -30,9 +30,11 @@ if [ ! -f "$JNI_DIR/arm64-v8a/libnode.so" ] || [ ! -f "$JNI_DIR/armeabi-v7a/libn
   fi
   tar -xzf "$TGZ" -C _dl \
     "package/android/libnode/bin/arm64-v8a/libnode.so" \
-    "package/android/libnode/bin/armeabi-v7a/libnode.so"
+    "package/android/libnode/bin/armeabi-v7a/libnode.so" \
+    "package/android/libnode/bin/x86_64/libnode.so"
   cp "_dl/package/android/libnode/bin/arm64-v8a/libnode.so" "$JNI_DIR/arm64-v8a/libnode.so"
   cp "_dl/package/android/libnode/bin/armeabi-v7a/libnode.so" "$JNI_DIR/armeabi-v7a/libnode.so"
+  cp "_dl/package/android/libnode/bin/x86_64/libnode.so" "$JNI_DIR/x86_64/libnode.so"
 fi
 
 # 2) 从 NDK 复制 libnode.so 依赖的 libc++_shared.so
@@ -44,6 +46,7 @@ if [ -n "$NDK_DIR" ]; then
   PREBUILT="$(ls -d "$NDK_DIR"/toolchains/llvm/prebuilt/* 2>/dev/null | head -1)"
   cp "$PREBUILT/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$JNI_DIR/arm64-v8a/" 2>/dev/null || true
   cp "$PREBUILT/sysroot/usr/lib/arm-linux-androideabi/libc++_shared.so" "$JNI_DIR/armeabi-v7a/" 2>/dev/null || true
+  cp "$PREBUILT/sysroot/usr/lib/x86_64-linux-android/libc++_shared.so" "$JNI_DIR/x86_64/" 2>/dev/null || true
 else
   echo "警告：未找到 NDK，若 APK 缺少 libc++_shared.so 将无法在手机上启动" >&2
 fi
