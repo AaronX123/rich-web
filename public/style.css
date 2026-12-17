@@ -58,6 +58,7 @@ input { font-family: inherit; }
 .audio-btn.off { opacity: .4; filter: grayscale(1); text-decoration: line-through; }
 .reset-btn { white-space: nowrap; color: #b9770e; border-color: #e6c47a; }
 .reset-btn:hover { background: #fff3cd; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
 
 /* ---------- 布局 ---------- */
 .layout {
@@ -446,8 +447,15 @@ input { font-family: inherit; }
   .chat-card { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
-  .topbar { padding: 8px 12px; gap: 8px; }
+  /* 窄屏：顶栏允许换行，避免横向溢出撑大布局视口（会导致固定定位的弹窗被裁切） */
+  .topbar { padding: 8px 12px; gap: 6px 8px; flex-wrap: wrap; }
+  .brand { min-width: 0; gap: 6px; }
   .brand small { display: none; }
+  .brand__icon { font-size: 24px; }
+  .brand strong { font-size: 16px; letter-spacing: 1px; }
+  .top-actions { gap: 4px; }
+  .reset-btn__text { display: none; }
+  .turnbar { order: 3; flex: 1 0 100%; justify-content: flex-start; gap: 6px; }
   .layout { padding: 0 8px 20px; gap: 10px; }
   .board { gap: 2px; padding: 5px; border-width: 4px; }
   .tile { padding: 1px; border-radius: 5px; }

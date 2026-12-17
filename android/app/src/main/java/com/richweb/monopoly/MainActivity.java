@@ -3,6 +3,7 @@ package com.richweb.monopoly;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -156,6 +157,10 @@ public class MainActivity extends Activity {
   }
 
   private void setupWebView() {
+    // 调试包开启 WebView 远程调试（chrome://inspect），正式包不开启
+    if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+      WebView.setWebContentsDebuggingEnabled(true);
+    }
     WebSettings s = webView.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
