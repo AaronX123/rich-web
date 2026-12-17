@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217c';
+  const CLIENT_VERSION = '20261217d';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);

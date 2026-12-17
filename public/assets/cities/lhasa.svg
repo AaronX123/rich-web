@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fa8e0"/><stop offset="1" stop-color="#dff0fb"/></linearGradient>
+<linearGradient id="snow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe3f2"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e6ddcc"/></linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8473a"/><stop offset="1" stop-color="#8e3228"/></linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#sky)"/>
+<circle cx="11" cy="11" r="5.2" fill="#fff6c0"/>
+<path d="M35 12q7-4 14 0t13 1" stroke="#fff" stroke-width="2.2" fill="none" opacity=".8"/>
+<!-- 雪山 -->
+<path d="M0 40l9-12 6 6 7-11 8 12 6-6 7 9 6-5 15 7v8H0z" fill="url(#snow)"/>
+<path d="M9 28l3 3 3-1 3 3-6 2z" fill="#b8d2e6" opacity=".7"/>
+<path d="M22 23l4 6 3-2 4 6-7 2z" fill="#b8d2e6" opacity=".7"/>
+<!-- 地面 -->
+<rect y="46" width="64" height="18" fill="#d8c9a8"/>
+<rect y="46" width="64" height="1.6" fill="#bfae8b"/>
+<path d="M0 52q14 3 30 1t34 1v10H0z" fill="#cbb994"/>
+<!-- 布达拉宫（阶梯式白宫 + 中央红宫 + 金顶） -->
+<g>
+<!-- 左侧白宫 -->
+<rect x="8" y="30" width="13" height="17" fill="url(#white)"/>
+<rect x="8" y="30" width="13" height="1.6" fill="#b9a583"/>
+<g fill="#59452f" opacity=".8">
+<rect x="10" y="33" width="2.2" height="3.4"/><rect x="13.6" y="33" width="2.2" height="3.4"/><rect x="17" y="33" width="2" height="3.4"/>
+<rect x="10" y="39" width="2.2" height="3.4"/><rect x="13.6" y="39" width="2.2" height="3.4"/><rect x="17" y="39" width="2" height="3.4"/>
+</g>
+<!-- 右侧白宫 -->
+<rect x="43" y="26" width="15" height="21" fill="url(#white)"/>
+<rect x="43" y="26" width="15" height="1.6" fill="#b9a583"/>
+<g fill="#59452f" opacity=".8">
+<rect x="45" y="29.5" width="2.2" height="3.6"/><rect x="48.6" y="29.5" width="2.2" height="3.6"/><rect x="52" y="29.5" width="2.2" height="3.6"/>
+<rect x="45" y="36" width="2.2" height="3.6"/><rect x="48.6" y="36" width="2.2" height="3.6"/><rect x="52" y="36" width="2.2" height="3.6"/>
+<rect x="45" y="42" width="2.2" height="3.6"/><rect x="48.6" y="42" width="2.2" height="3.6"/>
+</g>
+<!-- 中层白宫 -->
+<rect x="17" y="34" width="7" height="13" fill="url(#white)"/>
+<rect x="40" y="34" width="7" height="13" fill="url(#white)"/>
+<g fill="#59452f" opacity=".8">
+<rect x="19.4" y="36.5" width="2" height="3"/><rect x="19.4" y="41.5" width="2" height="3"/>
+<rect x="42.6" y="36.5" width="2" height="3"/><rect x="42.6" y="41.5" width="2" height="3"/>
+</g>
+<!-- 中央红宫 -->
+<rect x="23" y="22" width="20" height="25" fill="url(#red)"/>
+<rect x="23" y="22" width="20" height="1.8" fill="#7d2a22"/>
+<g fill="#f0d9a2" opacity=".9">
+<rect x="25.5" y="25.5" width="2.2" height="4"/><rect x="29.4" y="25.5" width="2.2" height="4"/><rect x="34.4" y="25.5" width="2.2" height="4"/><rect x="38.3" y="25.5" width="2.2" height="4"/>
+<rect x="25.5" y="32" width="2.2" height="4"/><rect x="29.4" y="32" width="2.2" height="4"/><rect x="34.4" y="32" width="2.2" height="4"/><rect x="38.3" y="32" width="2.2" height="4"/>
+</g>
+<!-- 红宫大门 -->
+<path d="M30.5 47v-7.5a2.6 2.6 0 0 1 5.2 0V47z" fill="#4a2a1c"/>
+<path d="M31.7 47v-6.8a1.4 1.4 0 0 1 2.8 0V47z" fill="#2f1a10"/>
+<!-- 金顶 -->
+<g fill="#e9b23c">
+<path d="M22 22l4-4h14l4 4z"/>
+<rect x="25.4" y="14.5" width="15.2" height="4" rx=".8"/>
+<path d="M24 14.8l3-3.2h12l3 3.2z" fill="#f4c65a"/>
+<rect x="31.6" y="8.6" width="2.8" height="3.4"/>
+<circle cx="33" cy="8" r="1.6" fill="#f6d06e"/>
+</g>
+<g fill="#d99a2b">
+<path d="M22 22l4-4h2l-3 4z"/><path d="M42 22l-4-4h-2l3 4z"/>
+</g>
+<!-- 白色边墙 -->
+<rect x="8" y="26" width="60" height="0" fill="none"/>
+</g>
+<!-- 经幡 -->
+<path d="M2 16l30 8M62 18L46 24" stroke="#7a6a52" stroke-width=".9" fill="none" opacity=".8"/>
+<g opacity=".95">
+<path d="M6 17.4l4 1.6-3.6 2.2z" fill="#2f6fb5"/>
+<path d="M11 18.8l4 1.4-3.6 2.2z" fill="#e8e6dc"/>
+<path d="M16 20.2l4 1.3-3.6 2.2z" fill="#c94436"/>
+<path d="M21 21.5l4 1.2-3.6 2.2z" fill="#3f9a5c"/>
+<path d="M26 22.8l4 1.1-3.6 2.2z" fill="#e8b53c"/>
+<path d="M58 18.4l4 1.6-3.8 2z" fill="#2f6fb5"/>
+<path d="M53 19.9l4 1.4-3.8 2z" fill="#c94436"/>
+<path d="M48.5 21.2l4 1.2-3.8 2z" fill="#e8e6dc"/>
+</g>
+<!-- 台阶 -->
+<g fill="#b9a682">
+<rect x="27" y="47" width="12" height="2" rx=".6"/>
+<rect x="25.5" y="49" width="15" height="2" rx=".6"/>
+<rect x="24" y="51" width="18" height="2" rx=".6"/>
+</g>
+<path d="M33 47l-4 6h8z" fill="#a08a66" opacity=".45"/>
+</svg>
