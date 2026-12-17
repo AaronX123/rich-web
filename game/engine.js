@@ -956,7 +956,7 @@ class Game {
             const add = Math.max(1, effect.days - (o.skill === 'shortJail' ? 1 : 0));
             o.jailTurns += add;
             this.log(`${o.name} 的${label === '监狱' ? '刑期' : '住院时间'}延长 ${add} 天，共 ${o.jailTurns} 天`, 'danger');
-            this.emitEvent('status', { playerId: o.id, label, turns: o.jailTurns });
+            this.emitEvent('status', { playerId: o.id, label, turns: o.jailTurns, extend: true });
           }
         });
         break;
@@ -1410,6 +1410,8 @@ class Game {
         target.position = hospitalIdx;
         this.log(`${player.name} 向 ${target.name} 发射飞弹，造成 ¥${fmt(amount)} 伤害！`, 'danger');
         this.emitEvent('move', { playerId: target.id, path: [hospitalIdx], from: targetPrev, to: hospitalIdx, teleport: true });
+        // 飞弹送医同样触发住院音效与提示（原版住院流程）
+        this.emitEvent('status', { playerId: target.id, label: '医院', turns: target.jailTurns });
         this.checkBankrupt(target);
         break;
       }

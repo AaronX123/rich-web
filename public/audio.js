@@ -52,6 +52,7 @@
         sfxCache[name] = a;
       }
       a.volume = SFX_VOLUME;
+      a.muted = false;
       try { a.currentTime = 0; } catch (e) { /* 未加载完成时忽略 */ }
       const p = a.play();
       if (p && p.catch) p.catch(function () {});
@@ -332,9 +333,46 @@
   }
 
   // ---------- 解锁与页面可见性 ----------
+  // 部分移动端浏览器（iOS Safari / 微信内置浏览器）要求音频元素在用户手势内播放过一次，
+  // 之后才允许由网络事件（其他玩家掷骰、入狱等）触发播放。首次手势时把常用音效静音预热一次再归位。
+  const PRIME_SFX = [
+    'special', 'police', 'ambulance', 'dice', 'step', 'card', 'rent',
+    'buy', 'build', 'shop', 'prize', 'bankrupt', 'gameover',
+  ];
+  const primedSfx = {};
+  function primeSfx(name) {
+    if (primedSfx[name]) return;
+    primedSfx[name] = true;
+    try {
+      let a = sfxCache[name];
+      if (!a) {
+        a = new Audio(SFX_BASE + name + '.m4a');
+        a.preload = 'auto';
+        sfxCache[name] = a;
+      }
+      a.muted = true;
+      const finish = function () {
+        if (!a.muted) return; // 预热期间已被正式音效接管，不要打断
+        try { a.pause(); a.currentTime = 0; } catch (e) { /* ignore */ }
+        a.muted = false;
+      };
+      const p = a.play();
+      // 兜底：个别环境 play() 的 Promise 迟迟不结束，超时后也把预热元素归位，避免一直静音挂起
+      setTimeout(finish, 600);
+      if (p && p.then) {
+        p.then(finish, function () { a.muted = false; primedSfx[name] = false; });
+      } else {
+        finish();
+      }
+    } catch (e) {
+      primedSfx[name] = false;
+    }
+  }
+
   function unlock() {
     if (unlocked) return;
     unlocked = true;
+    if (settings.sfx) PRIME_SFX.forEach(primeSfx);
     refresh();
   }
   ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (ev) {

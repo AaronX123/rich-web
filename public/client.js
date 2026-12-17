@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217d';
+  const CLIENT_VERSION = '20261217e';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -1422,12 +1422,18 @@
           break;
         }
         case 'status': {
+          const jail = e.label === '监狱';
           playSound('special');
-          // 坐牢流程：大富翁4 prison_utils 警车动画 Data#538 配 Effect#94（警笛），入狱时额外播一次
-          if (e.label === '监狱') playSound('police');
+          // 大富翁4 §6.1：送到监狱播警车警笛 Effect#94，送到医院播救护车 Effect#92；
+          // 已在监狱/医院只是延长天数的不播（extend），避免重复警报。
+          // 等棋子行进/传送动画走完再响，避免被掷骰、脚步音盖住。
+          if (!e.extend) {
+            const siren = jail ? 'police' : 'ambulance';
+            if (ui.animPending > 0) runAnimation(() => playSound(siren));
+            else playSound(siren);
+          }
           const p = state.players.find((x) => x.id === e.playerId);
           if (!p) break;
-          const jail = e.label === '监狱';
           showNotice(jail ? '🚔' : '🏥',
             `<b style="color:${p.color}">${esc(p.name)}</b> ${jail ? '被关进监狱' : '住院'}，暂停 <b class="amt">${e.turns}</b> 回合`, 'bad');
           break;
