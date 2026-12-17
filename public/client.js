@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217g';
+  const CLIENT_VERSION = '20261217h';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -1571,7 +1571,7 @@
           toast('🎲 游戏开始！');
           break;
         case 'win':
-          playSound('gameover');
+          playSound('win');
           queueModal({ kind: 'win', playerId: e.playerId, reason: e.reason, amount: e.amount });
           break;
         case 'winRule':

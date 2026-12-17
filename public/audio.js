@@ -337,7 +337,7 @@
   // 之后才允许由网络事件（其他玩家掷骰、入狱等）触发播放。首次手势时把常用音效静音预热一次再归位。
   const PRIME_SFX = [
     'special', 'police', 'ambulance', 'dice', 'step', 'card', 'rent',
-    'buy', 'build', 'shop', 'prize', 'bankrupt', 'gameover',
+    'buy', 'build', 'shop', 'prize', 'bankrupt', 'win',
   ];
   const primedSfx = {};
   function primeSfx(name) {
