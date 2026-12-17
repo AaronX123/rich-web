@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217a';
+  const CLIENT_VERSION = '20261217b';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -63,6 +63,27 @@
     if (a >= 9000) return [9];
     if (a >= 5000) return [9, 10];
     return a > 0 ? [11] : [];
+  }
+  // 过路费 / 他人产业收费（11-map-effects §1.1 槽 6-11、15-reactions §3.3 / 重制版 map-fx.ts pay）：
+  //   付款人先念 9/10/11（≥9000 付钱 9、≥5000 付钱 9/10、其余 11）；
+  //   收款人再念 6/7/8（≥9000 收钱 6、≥5000 收钱 6/7、≥2000 收钱 8，不足 2000 不说）。
+  //   原版「仇人且 ≥5000 时 50% 骂人 event[18]」本游戏没有仇人关系，不触发。
+  function rentVoiceIds(payer, payee, amount) {
+    const gv = voicesApi();
+    if (!gv) return [];
+    const a = Math.abs(Number(amount) || 0);
+    if (!(a > 0)) return [];
+    const out = [];
+    if (payer && payer.characterId) {
+      const v = eventVoiceSlots(payer.characterId, lossVoiceSlots(a));
+      if (v != null) out.push(v);
+    }
+    if (payee && payee.characterId && a >= 2000) {
+      const slots = a >= 9000 ? [6] : (a >= 5000 ? [6, 7] : [8]);
+      const v = eventVoiceSlots(payee.characterId, slots);
+      if (v != null) out.push(v);
+    }
+    return out;
   }
   // 住院 / 坐牢 / 出国 / 外星人：大富翁4 fcn_0044f2c2 按天数选槽 3 / 4 / 5
   function badDaysVoiceSlots(days) {
@@ -1331,6 +1352,11 @@
             }
           } else {
             showNotice('💸', `${whoA} 向 ${whoB} 支付「${tile ? esc(tile.name) : ''}」租金 ${amount}`);
+            if (e.reason === '租金') {
+              const ga = audioApi();
+              const list = rentVoiceIds(from, to, e.amount);
+              if (ga && ga.voiceSeq && list.length) ga.voiceSeq(list);
+            }
           }
           break;
         }
