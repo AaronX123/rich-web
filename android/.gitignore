@@ -1,0 +1,13 @@
+# 构建产物与本地依赖（体积大，不纳入仓库）
+.gradle/
+build/
+app/build/
+app/.cxx/
+local.properties
+_dl/
+
+# 构建时从仓库根目录同步/提取的文件
+app/src/main/assets/nodejs-project/
+app/src/main/assets/file.list
+app/src/main/assets/dir.list
+app/src/main/jniLibs/

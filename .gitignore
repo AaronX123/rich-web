@@ -21,6 +21,9 @@ Thumbs.db
 *.tmp
 *.swp
 
+# 本地构建产物（安卓 APK 等）
+/dist/
+
 # 本地环境配置
 .env
 .env.local

@@ -1,0 +1,128 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repoRoot = rootProject.projectDir.parentFile
+def assetsRoot = file('src/main/assets')
+def nodeProjectDir = new File(assetsRoot, 'nodejs-project')
+
+// 把游戏服务器、前端资源与依赖同步进 APK 的 assets/nodejs-project（首次启动时解压到应用内部目录）
+tasks.register('syncNodeProject', Sync) {
+    into nodeProjectDir
+    from(repoRoot) {
+        include 'server.js'
+        include 'package.json'
+        include 'game/**'
+        include 'public/**'
+    }
+    from(repoRoot) {
+        include 'node_modules/**'
+        exclude '**/node_modules/@types/**'
+        exclude '**/node_modules/.bin/**'
+        exclude '**/.package-lock.json'
+        exclude '**/*.md'
+        exclude '**/*.map'
+        exclude '**/*.d.ts'
+        exclude '**/LICENSE'
+        exclude '**/LICENSE.*'
+        exclude '**/CHANGELOG*'
+        exclude '**/README*'
+        exclude '**/.npmignore'
+        exclude '**/.eslintrc*'
+        // aapt2 不打包点开头的文件/目录，若写进 file.list 会导致手机端解压中断
+        exclude '**/.*'
+        exclude '**/.*/**'
+    }
+}
+
+// 生成 assets/file.list 与 dir.list，安卓端按列表解压比递归遍历 AssetManager 快很多
+tasks.register('generateNodeAssetLists') {
+    dependsOn 'syncNodeProject'
+    doLast {
+        def files = []
+        def dirs = []
+        def rootPath = assetsRoot.toPath()
+        assetsRoot.eachFileRecurse { f ->
+            def rel = rootPath.relativize(f.toPath()).toString().replace('\\', '/')
+            if (rel == 'file.list' || rel == 'dir.list') return
+            // 点开头的文件/目录会被 aapt2 忽略，不写入清单
+            if (rel.split('/').any { it.startsWith('.') }) return
+            if (f.isDirectory()) dirs << rel
+            else files << rel
+        }
+        new File(assetsRoot, 'file.list').withWriter('UTF-8') { w ->
+            files.sort().each { w.println(it) }
+        }
+        new File(assetsRoot, 'dir.list').withWriter('UTF-8') { w ->
+            dirs.sort().each { w.println(it) }
+        }
+        println "node assets: ${files.size()} files, ${dirs.size()} dirs"
+    }
+}
+
+android {
+    namespace 'com.richweb.monopoly'
+    compileSdk 36
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'com.richweb.monopoly'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17'
+            }
+        }
+    }
+
+    // 按 CPU 架构分包，避免把两个 60MB 的 libnode.so 都塞进一个 APK
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version '3.22.1'
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging false
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+tasks.named('preBuild') {
+    dependsOn 'generateNodeAssetLists'
+}

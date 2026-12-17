@@ -1,6 +1,6 @@
 # 🎲 大富翁 · 局域网对战
 
-基于 Web 浏览器的多人局域网大富翁游戏。一台设备（可以是安卓手机）运行服务器并开启热点，其他玩家用手机/电脑浏览器连入同一热点即可一起玩。
+基于 Web 浏览器的多人局域网大富翁游戏。一台设备（可以是安卓手机）运行服务器并开启热点，其他玩家用手机/电脑浏览器连入同一热点即可一起玩。安卓手机推荐直接安装 `android/` 工程构建的 APK：内置 Node 服务器，点开即玩，无需 Termux。
 
 游戏规则与元素参考《大富翁 4》：地产购买与升级、租金倍增、命运卡、新闻事件卡、道具卡、点券商店、监狱/医院、破产与结算。
 
@@ -34,9 +34,35 @@ npm start
 
 ---
 
-## 二、在安卓手机上开服务器（Termux）
+## 二、安卓 App（一键启动，推荐）
 
-安卓本身不能直接跑 Node.js，用 **Termux** 即可。推荐从 F-Droid 安装 Termux（应用商店版本可能过旧）。
+`android/` 是一个原生安卓工程：APK 内置 Node 18（nodejs-mobile）与整套服务器、前端资源，**不需要安装 Termux**。点开应用图标后会在手机进程内启动 `node server.js`（默认 3000 端口），并用全屏 WebView 打开游戏；手机开热点后，其他玩家仍用浏览器访问提示的局域网地址加入。
+
+- 已构建好的安装包（位于仓库外的 `dist/android/`，由 `android/build-apk.sh` 生成）：
+  - `rich-web-monopoly-arm64-v8a.apk` —— 绝大多数现代安卓手机（64 位）
+  - `rich-web-monopoly-armeabi-v7a.apk` —— 较老的 32 位安卓手机
+- 首次启动会把内置资源（约 40MB）解压到应用内部目录，稍等几秒；之后启动更快。
+- 启动成功会弹出提示，告诉你本机地址和局域网地址（如 `http://192.168.x.x:3000`）。
+- 按返回键会把游戏退到后台、内置服务器继续运行；从最近任务中划掉应用才会真正退出（对局状态也会清空）。
+- 支持 Android 7.0（API 24）及以上，CPU 架构为 `arm64-v8a` 或 `armeabi-v7a`。
+- 使用调试签名，可直接侧载安装（需允许“安装未知来源应用”）。
+
+### 自行构建 APK
+
+前置条件：JDK 17+、Android SDK（platform 36、build-tools 36.0.0、NDK 28.2.13676358、CMake 3.22.1），以及能访问 npm 镜像的网络。
+
+```bash
+cd android
+ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./build-apk.sh
+```
+
+脚本会自动下载 nodejs-mobile 18.20.4 的 `libnode.so`、从 NDK 复制 `libc++_shared.so`、把 `server.js / game / public / node_modules` 同步进 APK 的 assets 并构建，产物在 `dist/android/`。
+
+---
+
+## 三、在安卓手机上开服务器（Termux）
+
+如果不想安装 APK，也可以用 **Termux** 直接跑 Node.js。推荐从 F-Droid 安装 Termux（应用商店版本可能过旧）。
 
 ### 1. 安装环境
 
@@ -89,7 +115,7 @@ sh start.sh
 
 ---
 
-## 三、游戏规则速览
+## 四、游戏规则速览
 
 | 系统 | 说明 |
 | --- | --- |
@@ -127,7 +153,7 @@ sh start.sh
 
 ---
 
-## 四、文件结构
+## 五、文件结构
 
 ```
 richWeb/
@@ -150,13 +176,19 @@ richWeb/
         └── audio/       # 大富翁4音效 m4a（点击/掷骰/买地/升级/过路费/商店/卡片/特殊格/入狱警笛/破产/结束等）
             ├── music/   # 背景音乐 m4a：RICH08/RICH16-22（轮播）与 MIDI01/MIDI07（标题/商店/结算主题）
             └── voice/   # 角色语音 m4a（Speaking.mkf 原编号：事件播报0149-0184、命运播报0185-0221、角色台词1050-1373等）
+android/                 # 安卓 App 工程（内置 Node 服务器 + WebView，见上文「二、安卓 App」）
+├── app/src/main/java/com/richweb/monopoly/MainActivity.java  # 启动内置服务器、探测端口并加载 WebView
+├── app/src/main/java/com/richweb/monopoly/NodeBridge.java    # JNI 桥接声明
+├── app/src/main/cpp/native-lib.cpp                           # 调用 node::Start 运行 server.js
+├── app/build.gradle     # 同步游戏资源到 assets、按 ABI 打包
+└── build-apk.sh         # 一键构建脚本（产物输出到 dist/android/）
 ```
 
 所有判定在服务端完成，客户端只负责展示与提交操作，避免不同设备间状态不一致或作弊。
 
 ---
 
-## 五、后续优化方向
+## 六、后续优化方向
 
 - 继续替换素材：环游世界城市图标、棋子行走动画、更多卡牌背景（原始素材包在仓库外 `assets/`，可按需抽取到 `public/assets/`）。
 - 新增地图：在 `game/config.js` 的 `MAPS` 注册表增添一份 `{id, name, desc, tiles}`（用 `buildTiles(格子定义)` 生成），客户端大厅会自动出现对应选择卡片；只需保持格子数为 40，每色区至少 3 块地（同一色区地块会参与「集齐同色区租金翻倍」判定）。
