@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261216i';
+  const CLIENT_VERSION = '20261217a';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -37,6 +37,141 @@
   // 音效与背景音乐统一交给 audio.js（素材参考大富翁4：音效槽位、8 首背景音乐轮播、界面/商店主题曲）
   function playSound(name) {
     if (window.GameAudio && window.GameAudio.sfx) window.GameAudio.sfx(name);
+  }
+
+  // ---------- 角色语音（参考大富翁4，对齐事件 / 命运 / 道具） ----------
+  // 号码表在 voices.js（window.GameVoices）：
+  //  - 事件（新闻）n → 播报 149+n；命运 t → 播报 185+t，随后角色按效果说反应台词（EVENT_VOICE）
+  //  - 道具：每个角色用自己的道具 / 卡片台词（飞弹=道具7、路障=道具2、乌龟=乌龟卡、恶魔=恶魔卡、天使=天使卡）
+  function voicesApi() { return window.GameVoices || null; }
+  function audioApi() { return window.GameAudio || null; }
+  function pickVoice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function eventVoiceSlots(characterId, slots) {
+    const gv = voicesApi();
+    if (!gv || !characterId || !slots || !slots.length) return null;
+    return gv.eventVoice(characterId, pickVoice(slots));
+  }
+  // 大富翁4 收钱 / 付钱阈值（11-map-effects §5.3 fcn_0044f354 / fcn_0044f42d）
+  function gainVoiceSlots(amount) {
+    const a = Math.abs(Number(amount) || 0);
+    if (a >= 9000) return [6];
+    if (a >= 5000) return [6, 7];
+    return a > 0 ? [8] : [];
+  }
+  function lossVoiceSlots(amount) {
+    const a = Math.abs(Number(amount) || 0);
+    if (a >= 9000) return [9];
+    if (a >= 5000) return [9, 10];
+    return a > 0 ? [11] : [];
+  }
+  // 住院 / 坐牢 / 出国 / 外星人：大富翁4 fcn_0044f2c2 按天数选槽 3 / 4 / 5
+  function badDaysVoiceSlots(days) {
+    const d = Number(days) || 0;
+    if (d > 6) return [3];
+    if (d > 3) return [3, 4];
+    return [5];
+  }
+  // 命运卡的角色反应台词（对齐 15-reactions.md §3.4 与重制版 map-fx.ts）
+  function fateReactionVoices(card, player) {
+    const gv = voicesApi();
+    if (!gv || !player || !player.characterId) return [];
+    const cid = player.characterId;
+    const fx = (card && card.effect) || {};
+    const out = [];
+    const push = (slots) => {
+      const v = eventVoiceSlots(cid, slots);
+      if (v != null) out.push(v);
+    };
+    switch (fx.type) {
+      case 'demolishOwn': push([3, 4]); break;
+      case 'expropriateOwn': break; // 原版征地没有台词
+      case 'birthdayGift': push([0, 1]); break;
+      case 'sellAllItems':
+        push(fx.to === 'money' ? [5] : [3]); // 变卖股票→event[5]；变卖卡片道具→event[3]
+        break;
+      case 'loseItem': push((fx.count || 1) >= 2 ? [3] : [3, 4]); break;
+      case 'hospital': {
+        push(badDaysVoiceSlots(fx.days || 2));
+        const v = gv.eventVoice(cid, 20); // 我不要打针！！
+        if (v != null) out.push(v);
+        break;
+      }
+      case 'jail': {
+        push(badDaysVoiceSlots(fx.days || 2));
+        const v = gv.eventVoice(cid, 19); // 放我出去！
+        if (v != null) out.push(v);
+        break;
+      }
+      case 'skip': push(badDaysVoiceSlots(fx.turns || 1)); break;
+      case 'money': {
+        const value = Number(fx.value) || 0;
+        if (value > 0) push(gainVoiceSlots(value));
+        else if (value < 0) push(lossVoiceSlots(value));
+        break;
+      }
+      case 'moneyPercent': {
+        // 客户端收到的是结算后的资金：按比例反推结算前金额，再算本次增减
+        const rate = Number(fx.rate) || 0;
+        const pre = Math.max(0, Math.round((Number(player.money) || 0) / (1 + rate)));
+        const delta = Math.trunc(pre * rate);
+        if (delta > 0) push(gainVoiceSlots(delta));
+        else if (delta < 0) push(lossVoiceSlots(delta));
+        break;
+      }
+      case 'stealPercent': {
+        const rate = Number(fx.rate) || 0;
+        let gain = 0;
+        (state && state.players ? state.players : []).forEach((p) => {
+          if (p.id !== player.id && !p.bankrupt) gain += Math.trunc(Math.max(0, Number(p.money) || 0) * rate);
+        });
+        push(gainVoiceSlots(gain));
+        break;
+      }
+      default: break;
+    }
+    return out;
+  }
+  function cardIndexFromId(id) {
+    const n = parseInt(String(id || '').replace(/^[fn]/, ''), 10);
+    return isFinite(n) && n >= 0 ? n : -1;
+  }
+  // 抽到事件 / 命运卡时播放大富翁4语音：事件播报 149+n；命运播报 185+t 后接角色反应
+  function playCardVoice(e) {
+    const ga = audioApi();
+    const gv = voicesApi();
+    if (!ga || !gv || !e || !e.card) return;
+    const idx = cardIndexFromId(e.card.id);
+    if (idx < 0) return;
+    if (e.kind === 'news') {
+      const v = gv.boardVoice('news', idx);
+      if (v != null && ga.voice) ga.voice(v);
+    } else if (e.kind === 'fate') {
+      const p = state ? state.players.find((x) => x.id === e.playerId) : null;
+      const list = [];
+      const bv = gv.boardVoice('fate', idx);
+      if (bv != null) list.push(bv);
+      fateReactionVoices(e.card, p).forEach((v) => list.push(v));
+      if (list.length && ga.voiceSeq) ga.voiceSeq(list);
+    }
+  }
+  // 使用道具时播角色台词：使用者说自己角色的道具 / 卡片台词，目标按原版补一句反应
+  function playItemVoice(actor, item, target) {
+    const ga = audioApi();
+    const gv = voicesApi();
+    if (!ga || !gv || !actor || !item) return;
+    const list = [];
+    const uv = gv.itemVoice(actor.characterId, item.id, 'user');
+    if (uv != null) list.push(uv);
+    if (target && target.characterId) {
+      if (item.id === 'turtle') {
+        const tv = gv.itemVoice(target.characterId, item.id, 'victim'); // 乌龟卡受害者抱怨
+        if (tv != null) list.push(tv);
+      } else if (item.id === 'missile') {
+        const tv = gv.eventVoice(target.characterId, 20); // 被飞弹炸住院：我不要打针！！
+        if (tv != null) list.push(tv);
+      }
+    }
+    if (list.length && ga.voiceSeq) ga.voiceSeq(list);
   }
 
   // 顶栏「音乐 / 音效」开关按钮状态
@@ -1156,6 +1291,7 @@
         case 'card': {
           showCard(e);
           playSound('card');
+          playCardVoice(e);
           const p = state.players.find((x) => x.id === e.playerId);
           const fx = e.card && e.card.effect;
           if (p && fx && fx.type === 'getFromAll') {
@@ -1187,6 +1323,12 @@
           const amount = `<b class="amt">${money(e.amount)}</b>`;
           if (e.reason === '路障') {
             showNotice('🛑', `${whoA} 触发 ${whoB} 的路障，赔付 ${amount}`);
+            const gv = voicesApi();
+            const ga = audioApi();
+            if (gv && ga && from.characterId && ga.voice) {
+              const v = gv.toolVoice(from.characterId, 14); // 大富翁4：被路障拦下 tool[14]
+              if (v != null) ga.voice(v);
+            }
           } else {
             showNotice('💸', `${whoA} 向 ${whoB} 支付「${tile ? esc(tile.name) : ''}」租金 ${amount}`);
           }
@@ -1224,8 +1366,9 @@
           const actor = state.players.find((x) => x.id === e.playerId);
           const item = ((state.config && state.config.items) || []).find((i) => i.id === e.itemId);
           if (!actor || !item) break;
+          const target = e.targetId ? state.players.find((x) => x.id === e.targetId) : null;
+          playItemVoice(actor, item, target);
           if (e.targetId) {
-            const target = state.players.find((x) => x.id === e.targetId);
             if (!target) break;
             showNotice(item.icon,
               `<b style="color:${actor.color}">${esc(actor.name)}</b> 对 <b style="color:${target.color}">${esc(target.name)}</b> 使用「${esc(item.name)}」`,

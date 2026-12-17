@@ -4,6 +4,7 @@
  *  - 背景音乐 8 首轮播：RICH08、RICH16–RICH22（0x47e773），播完自动下一首；
  *  - 画面主题曲循环：标题 MIDI01、商店/结局 MIDI07（0x47e793），商店关闭后从原位置续播背景曲；
  *  - 音效按槽位表：界面悬停/点击/确定/取消/错误，掷骰、行进、买地、升级、过路费、特殊格、点券、卡片、破产、结束等。
+ *  - 角色语音（Speaking.mkf，号码表见 voices.js）：同一时间只念一句，新的一句先停掉旧的；沿用“音效”开关与音量。
  *
  * 本文件只负责播放与“音乐 / 音效”开关（localStorage 持久化），不依赖其他脚本。
  * 浏览器自动播放策略：首次点击/按键后解锁，之后按对局场景自动切换音乐。
@@ -55,6 +56,128 @@
       const p = a.play();
       if (p && p.catch) p.catch(function () {});
     } catch (e) { /* 忽略音频错误 */ }
+  }
+
+  // ---------- 角色语音（大富翁4 Speaking.mkf） ----------
+  // 原版规则（docs/rules/12-audio.md §3.1）：同一时间只念一句，新的一句先停掉旧的；语音沿用“音效”开关与音量。
+  // 素材：/assets/audio/voice/NNNN.m4a（编号 0000~1373），由 voices.js 给出每个角色 / 事件 / 道具的号码。
+  const VOICE_BASE = '/assets/audio/voice/';
+  let voiceEl = null;
+  let channelToken = 0;   // 语音通道令牌：每次新语音 / 语音序列 / 停止都会让旧的失效
+  let voiceDone = null;   // 当前句的收尾函数（播完 / 出错 / 被打断时调用一次）
+  let voiceFallbackTimer = null;
+  let currentVoiceId = null;
+  let lastVoiceId = null;
+
+  function pad4(n) {
+    let s = String(n);
+    while (s.length < 4) s = '0' + s;
+    return s;
+  }
+
+  function ensureVoiceEl() {
+    if (voiceEl) return voiceEl;
+    voiceEl = new Audio();
+    voiceEl.preload = 'auto';
+    voiceEl.addEventListener('ended', function () {
+      if (voiceDone) voiceDone(true);
+    });
+    voiceEl.addEventListener('error', function () {
+      if (voiceDone) voiceDone(false);
+    });
+    return voiceEl;
+  }
+
+  // 停掉正在念的一句（会触发它的结束回调，返回 false）
+  function haltVoice() {
+    if (voiceFallbackTimer) {
+      clearTimeout(voiceFallbackTimer);
+      voiceFallbackTimer = null;
+    }
+    if (voiceEl && !voiceEl.paused) {
+      try { voiceEl.pause(); } catch (e) { /* ignore */ }
+    }
+    const finish = voiceDone;
+    voiceDone = null;
+    currentVoiceId = null;
+    if (finish) finish(false);
+  }
+
+  // 内部：立即开始念一句（先停掉上一句）；done(ok) 在本句播完 / 出错 / 被打断时调用一次
+  function startVoice(id, done) {
+    haltVoice();
+    const num = Math.floor(Number(id));
+    if (!settings.sfx || !isFinite(num) || num < 0) { done(false); return; }
+    let called = false;
+    const finish = function (ok) {
+      if (called) return;
+      called = true;
+      if (voiceDone === finish) voiceDone = null;
+      if (voiceFallbackTimer) {
+        clearTimeout(voiceFallbackTimer);
+        voiceFallbackTimer = null;
+      }
+      currentVoiceId = null;
+      done(ok);
+    };
+    try {
+      const el = ensureVoiceEl();
+      voiceDone = finish;
+      currentVoiceId = num;
+      lastVoiceId = num;
+      el.src = VOICE_BASE + pad4(num) + '.m4a';
+      try { el.volume = SFX_VOLUME; } catch (e) { /* ignore */ }
+      try { el.currentTime = 0; } catch (e) { /* ignore */ }
+      const p = el.play();
+      if (p && p.catch) p.catch(function () { finish(false); });
+      // 兜底：个别环境不触发 ended 时按已知时长（未知则 9 秒）收尾，避免后面的台词被卡住
+      const dur = Number(el.duration);
+      const ms = isFinite(dur) && dur > 0 ? dur * 1000 + 500 : 9000;
+      voiceFallbackTimer = setTimeout(function () { finish(true); }, ms);
+    } catch (e) {
+      finish(false);
+    }
+  }
+
+  // 念一句语音；返回 Promise（播完 true / 被打断、出错、音效关闭 false）
+  function voice(id) {
+    const token = ++channelToken;
+    return new Promise(function (resolve) {
+      startVoice(id, function (ok) {
+        resolve(token === channelToken ? ok : false);
+      });
+    });
+  }
+
+  // 顺序念多句（例如：命运播报 → 角色反应）；中途有新的语音 / 停止则立刻放弃后续句子
+  function voiceSeq(ids) {
+    const token = ++channelToken;
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(function (x) {
+      return x != null && isFinite(Number(x)) && Number(x) >= 0;
+    });
+    if (!settings.sfx || !list.length) {
+      haltVoice();
+      return Promise.resolve(false);
+    }
+    return new Promise(function (resolve) {
+      let i = 0;
+      const step = function () {
+        if (token !== channelToken) { resolve(false); return; }
+        if (i >= list.length) { resolve(true); return; }
+        const id = list[i++];
+        startVoice(id, function (ok) {
+          if (token !== channelToken) { resolve(false); return; }
+          if (!ok) { resolve(false); return; }
+          step();
+        });
+      };
+      step();
+    });
+  }
+
+  function stopVoice() {
+    channelToken += 1;
+    haltVoice();
   }
 
   // ---------- 音乐 ----------
@@ -266,6 +389,9 @@
   // ---------- 对外接口 ----------
   window.GameAudio = {
     sfx: sfx,
+    voice: voice,
+    voiceSeq: voiceSeq,
+    stopVoice: stopVoice,
     setScene: setScene,
     refresh: refresh,
     isMusicOn: function () { return settings.music; },
@@ -280,10 +406,11 @@
       settings.sfx = !settings.sfx;
       saveSettings();
       if (!settings.sfx) {
-        // 关闭音效时顺手停掉正在播放的音效
+        // 关闭音效时顺手停掉正在播放的音效与角色语音
         Object.keys(sfxCache).forEach(function (k) {
           try { sfxCache[k].pause(); } catch (e) { /* ignore */ }
         });
+        stopVoice();
       }
       return settings.sfx;
     },
@@ -312,6 +439,10 @@
         src: musicEl ? musicEl.src : '',
         time: musicEl ? musicEl.currentTime : 0,
         loop: musicEl ? musicEl.loop : false,
+        voiceId: currentVoiceId,
+        lastVoiceId: lastVoiceId,
+        voiceSrc: voiceEl ? voiceEl.src : '',
+        voicePaused: voiceEl ? voiceEl.paused : true,
       };
     },
   };
