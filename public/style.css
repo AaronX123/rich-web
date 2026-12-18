@@ -264,6 +264,7 @@ input { font-family: inherit; }
 .me-tag { font-size: 9px; background: #2980b9; color: #fff; border-radius: 4px; padding: 1px 4px; margin-left: 4px; }
 .status-tags { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 3px; }
 .status-tag { font-size: 9px; padding: 1px 5px; border-radius: 4px; background: #fdebd0; color: #a04000; }
+.status-tag.offline { background: #e5e7eb; color: #6b7280; }
 .log-card .log { max-height: 260px; overflow-y: auto; }
 .log { display: grid; gap: 5px; }
 .log-item { font-size: 11px; line-height: 1.4; padding: 4px 7px; border-radius: 6px; background: #faf7ef; border-left: 3px solid #d8c9a8; }
@@ -518,7 +519,7 @@ input { font-family: inherit; }
 .float-notice__bar {
   position: absolute; left: 0; bottom: 0; height: 3px;
   background: #e74c3c; opacity: .65;
-  animation: noticeBar 5s linear forwards;
+  animation: noticeBar 7s linear forwards;
 }
 .float-notice.item .float-notice__bar { background: #2980b9; }
 .float-notice.fate .float-notice__bar { background: #8e44ad; }

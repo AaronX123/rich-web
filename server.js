@@ -29,88 +29,105 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, players: game.state.players.length, phase: game.state.phase });
 });
 
+function reply(cb, result) { if (typeof cb === 'function') cb(result); }
+const NO_SESSION = { ok: false, msg: '连接已失效，请刷新页面' };
+
 io.on('connection', (socket) => {
   // 新连接先同步一次完整状态
   socket.emit('state', game.serialize());
 
-  const reply = (cb, result) => { if (typeof cb === 'function') cb(result); };
+  // socket 与玩家身份分离：事件统一用稳定玩家 ID 操作（刷新/重连后身份不变）
+  const withPlayer = (cb, fn) => {
+    const playerId = game.playerIdForSocket(socket.id);
+    if (!playerId) { reply(cb, NO_SESSION); return; }
+    reply(cb, fn(playerId));
+  };
 
   socket.on('join', (data, cb) => {
     reply(cb, game.addPlayer(socket.id, data && data.name, data && data.characterId));
   });
 
+  // 刷新页面 / 短时断线重进：凭本地保存的 token 恢复原角色
+  socket.on('resume', (data, cb) => {
+    reply(cb, game.resumePlayer(socket.id, data && data.token));
+  });
+
   socket.on('setMap', (mapId, cb) => {
-    reply(cb, game.setMap(mapId, socket.id));
+    withPlayer(cb, (pid) => game.setMap(mapId, pid));
   });
 
   socket.on('setWinMoney', (amount, cb) => {
-    reply(cb, game.setWinMoney(amount, socket.id));
+    withPlayer(cb, (pid) => game.setWinMoney(amount, pid));
   });
 
   socket.on('setDiceCount', (count, cb) => {
-    reply(cb, game.setDiceCount(count, socket.id));
+    withPlayer(cb, (pid) => game.setDiceCount(count, pid));
   });
 
   socket.on('setStartMoney', (amount, cb) => {
-    reply(cb, game.setStartMoney(amount, socket.id));
+    withPlayer(cb, (pid) => game.setStartMoney(amount, pid));
   });
 
   socket.on('setStartSalary', (amount, cb) => {
-    reply(cb, game.setStartSalary(amount, socket.id));
+    withPlayer(cb, (pid) => game.setStartSalary(amount, pid));
   });
 
   socket.on('startGame', (arg, cb) => {
     // 兼容两种调用：startGame(cb) 与 startGame(null, cb)
     const callback = typeof arg === 'function' ? arg : cb;
-    reply(callback, game.startGame(socket.id));
+    withPlayer(callback, (pid) => game.startGame(pid));
   });
 
   socket.on('rollDice', (arg, cb) => {
     const callback = typeof arg === 'function' ? arg : cb;
-    reply(callback, game.rollDice(socket.id));
+    withPlayer(callback, (pid) => game.rollDice(pid));
   });
 
   socket.on('decideBuy', (yes, cb) => {
-    reply(cb, game.decideBuy(socket.id, !!yes));
+    withPlayer(cb, (pid) => game.decideBuy(pid, !!yes));
   });
 
   socket.on('decideBuild', (yes, cb) => {
-    reply(cb, game.decideBuild(socket.id, !!yes));
+    withPlayer(cb, (pid) => game.decideBuild(pid, !!yes));
   });
 
   socket.on('buildHouse', (tileIndex, cb) => {
-    reply(cb, game.buildHouse(socket.id, Number(tileIndex)));
+    withPlayer(cb, (pid) => game.buildHouse(pid, Number(tileIndex)));
   });
 
   socket.on('buyItem', (itemId, cb) => {
-    reply(cb, game.buyItem(socket.id, itemId));
+    withPlayer(cb, (pid) => game.buyItem(pid, itemId));
   });
 
   socket.on('useItem', (payload, cb) => {
     const itemId = payload && payload.itemId;
     const targetId = payload && payload.targetId;
     const extra = payload && payload.steps != null ? { steps: payload.steps } : null;
-    reply(cb, game.useItem(socket.id, itemId, targetId, extra));
+    withPlayer(cb, (pid) => game.useItem(pid, itemId, targetId, extra));
   });
 
   socket.on('dismount', (arg, cb) => {
     const callback = typeof arg === 'function' ? arg : cb;
-    reply(callback, game.dismount(socket.id));
+    withPlayer(callback, (pid) => game.dismount(pid));
   });
 
   socket.on('endTurn', (arg, cb) => {
     const callback = typeof arg === 'function' ? arg : cb;
-    reply(callback, game.endTurn(socket.id));
+    withPlayer(callback, (pid) => game.endTurn(pid));
   });
 
-  socket.on('chat', (message) => game.chat(socket.id, message));
+  socket.on('chat', (message) => {
+    const playerId = game.playerIdForSocket(socket.id);
+    if (playerId) game.chat(playerId, message);
+  });
 
   socket.on('resetGame', (arg, cb) => {
     const callback = typeof arg === 'function' ? arg : cb;
-    reply(callback, game.resetGame(socket.id));
+    withPlayer(callback, (pid) => game.resetGame(pid));
   });
 
-  socket.on('disconnect', () => game.removePlayer(socket.id));
+  // 断线先保留角色 5 分钟（刷新页面可立即恢复），超时才按离开处理
+  socket.on('disconnect', () => game.disconnectPlayer(socket.id));
 });
 
 function printAddresses() {

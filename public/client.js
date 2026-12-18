@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217h';
+  const CLIENT_VERSION = '20261217i';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -14,11 +14,32 @@
   const money = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // 重进恢复凭证：加入房间时由服务端下发 { token, playerId }，存本地；
+  // 刷新页面或短时断线（5 分钟内）后自动恢复原角色，不会掉出对局
+  const IDENTITY_KEY = 'richIdentity';
+  function loadIdentity() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(IDENTITY_KEY) || 'null');
+      if (raw && typeof raw.token === 'string' && raw.token) {
+        return { token: raw.token, playerId: raw.playerId || null };
+      }
+    } catch (err) { /* 忽略隐私模式等存储错误 */ }
+    return null;
+  }
+  function saveIdentity(identity) {
+    try { localStorage.setItem(IDENTITY_KEY, JSON.stringify(identity)); } catch (err) { /* ignore */ }
+  }
+  function clearIdentity() {
+    try { localStorage.removeItem(IDENTITY_KEY); } catch (err) { /* ignore */ }
+  }
+
   let state = null;
   let myId = null;
   const ui = {
     name: localStorage.getItem('richName') || '',
     char: null,
+    identity: loadIdentity(),
+    resuming: false,
     dice: [1, 1],
     lastSeq: 0,
     eventPrimed: false,
@@ -273,10 +294,10 @@
     div.className = 'toast' + (isError ? ' err' : '');
     div.textContent = msg;
     box.appendChild(div);
-    setTimeout(() => div.remove(), 3200);
+    setTimeout(() => div.remove(), 7000);
   }
 
-  // 玩家间行为的浮空提示：默认 5 秒后自动消失，也可点 × 提前关闭
+  // 玩家间行为的浮空提示：默认 7 秒后自动消失，也可点 × 提前关闭
   function dismissNotice(node) {
     if (!node || !node.parentNode || node.classList.contains('leaving')) return;
     clearTimeout(node._noticeTimer);
@@ -295,7 +316,7 @@
       `<button class="float-notice__close" data-action="closeNotice" title="关闭">×</button>` +
       `<div class="float-notice__bar"></div>`;
     box.appendChild(node);
-    node._noticeTimer = setTimeout(() => dismissNotice(node), 5000);
+    node._noticeTimer = setTimeout(() => dismissNotice(node), 7000);
 
     const active = box.querySelectorAll('.float-notice:not(.leaving)');
     if (active.length > 4) dismissNotice(active[0]);
@@ -951,6 +972,7 @@
       if (p.vehicle) tags.push(`<span class="status-tag">${p.vehicle === 'car' ? '🚗 汽车' : '🛵 机车'}</span>`);
       if (p.bomb) tags.push(`<span class="status-tag">⏱️ ${p.bomb.steps}</span>`);
       if (p.blockade) tags.push('<span class="status-tag">🛑 路障</span>');
+      if (p.online === false) tags.push('<span class="status-tag offline">离线</span>');
       const pos = tileAt(p.position);
       return `<div class="player-card ${currentPlayer() && currentPlayer().id === p.id ? 'current' : ''} ${p.bankrupt ? 'bankrupt' : ''}">
         <div class="player-card__avatar" style="background:${p.color}">${avatarHtml(p)}</div>
@@ -1618,7 +1640,15 @@
         ui.name = input ? input.value.trim() : ui.name;
         localStorage.setItem('richName', ui.name);
         if (!ui.char) { toast('请先选择一个角色', true); return; }
-        act('join', { name: ui.name, characterId: ui.char });
+        socket.emit('join', { name: ui.name, characterId: ui.char }, (result) => {
+          if (!result || result.ok === false) { toast((result && result.msg) || '加入失败', true); return; }
+          if (result.playerId) myId = result.playerId;
+          if (result.token) {
+            ui.identity = { token: result.token, playerId: result.playerId || myId };
+            saveIdentity(ui.identity);
+          }
+          render();
+        });
         break;
       }
       case 'selectMap':
@@ -1822,11 +1852,41 @@
     input.value = '';
   });
 
+  // 首次进房 / 刷新后：若本地保存了身份凭证，自动向服务端恢复原角色
+  function tryResume(done) {
+    const identity = ui.identity;
+    if (!identity || !identity.token) {
+      ui.resuming = false;
+      if (done) done();
+      return;
+    }
+    ui.resuming = true;
+    socket.emit('resume', { token: identity.token }, (result) => {
+      ui.resuming = false;
+      if (result && result.ok && result.playerId) {
+        myId = result.playerId;
+        if (ui.identity) {
+          ui.identity.playerId = result.playerId;
+          saveIdentity(ui.identity);
+        }
+        const me = state ? state.players.find((p) => p.id === myId) : null;
+        if (me) ui.name = me.name;
+      } else {
+        myId = null;
+        ui.identity = null;
+        clearIdentity();
+        if (result && result.msg && state && state.phase !== 'lobby') toast(result.msg, true);
+      }
+      if (done) done();
+    });
+  }
+
+  if (ui.identity) ui.resuming = true;
+
   socket.on('connect', () => {
-    myId = socket.id;
     $('#conn').textContent = '● 已连接';
     $('#conn').classList.remove('off');
-    render();
+    tryResume(render);
   });
 
   socket.on('disconnect', () => {
@@ -1848,9 +1908,9 @@
       } catch (err) { /* 忽略隐私模式下的存储错误 */ }
     }
     state = next;
-    if (!myId) myId = socket.id;
     processEvents(next);
-    render();
+    // 身份恢复中先不渲染，避免已入房的玩家刷新时闪一下「加入房间」表单
+    if (!ui.resuming) render();
   });
 
   socket.on('toast', (msg) => toast(msg, true));

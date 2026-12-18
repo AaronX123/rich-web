@@ -1,6 +1,7 @@
 // 大富翁·局域网 —— 服务端权威游戏引擎
 // 所有状态与判定都在服务端完成，客户端只负责展示与发出操作指令。
 
+const crypto = require('crypto');
 const {
   START_MONEY, START_TICKETS, START_SALARY, MAX_TURNS, MAX_HOUSE, HOUSE_COST_RATE, RENT_RATES,
   MIN_WIN_MONEY, MAX_WIN_MONEY, WIN_CONDITIONS, DICE_OPTIONS, DEFAULT_DICE,
@@ -22,11 +23,22 @@ const ROBOT_STEPS = 9;           // 机器娃娃前进格数（原版 05 §3.1�
 const BOMB_STEPS = 38;           // 定时炸弹倒计时步数（原版 0x26）
 const MINE_HOSPITAL_DAYS = 3;    // 地雷爆炸住院天数（原版 05 §3.3）
 const BOMB_HOSPITAL_DAYS = 5;    // 定时炸弹爆炸住院天数（原版 05 §3.4）
+// 断线后保留角色的时长：默认 5 分钟内重进可继续扮演（可用环境变量 RECONNECT_GRACE_MS 覆盖，便于测试）
+const RECONNECT_GRACE_MS = Number(process.env.RECONNECT_GRACE_MS) > 0
+  ? Number(process.env.RECONNECT_GRACE_MS)
+  : 5 * 60 * 1000;
 
 class Game {
   constructor(io) {
     this.io = io;
     this.hostId = null;
+    // 玩家身份：socket ↔ 稳定玩家 ID ↔ 重连凭证（刷新/短时断线后按凭证恢复原角色）
+    this.socketToPlayer = new Map();
+    this.tokenToPlayer = new Map();
+    this.playerToToken = new Map();
+    this.disconnectTimers = new Map();
+    this.nextPlayerNum = 1;
+    this.reconnectGraceMs = RECONNECT_GRACE_MS;
     this.state = this.freshState();
   }
 
@@ -237,19 +249,23 @@ class Game {
     return { ok: true };
   }
 
-  addPlayer(id, name, characterId) {
-    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已经开始，无法加入' };
-    if (this.state.players.length >= 6) return { ok: false, msg: '房间已满（最多 6 人）' };
-    if (this.getPlayer(id)) return { ok: true, msg: '你已在房间中' };
+  newPlayerId() {
+    let id;
+    do {
+      id = 'p' + (this.nextPlayerNum++);
+    } while (this.getPlayer(id));
+    return id;
+  }
 
+  // 按角色/昵称生成玩家记录（不改动状态，调用方负责 push 或保留原 ID 时复用）
+  makePlayer(id, rawName, characterId) {
     const used = this.state.players.map((p) => p.characterId);
     let character = CHARACTERS.find((c) => c.id === characterId);
     if (!character || used.includes(character.id)) {
       character = CHARACTERS.find((c) => !used.includes(c.id)) || CHARACTERS[0];
     }
-
-    const cleanName = String(name || '').trim().slice(0, 12) || `玩家${this.state.players.length + 1}`;
-    const player = {
+    const cleanName = String(rawName || '').trim().slice(0, 12) || `玩家${this.state.players.length + 1}`;
+    return {
       id,
       name: cleanName,
       characterId: character.id,
@@ -270,18 +286,117 @@ class Game {
       bankrupt: false,
       online: true,
     };
+  }
+
+  addPlayer(socketId, name, characterId) {
+    if (this.state.phase !== 'lobby') return { ok: false, msg: '游戏已经开始，无法加入' };
+    const existingId = this.socketToPlayer.get(socketId);
+    if (existingId && this.getPlayer(existingId)) {
+      return { ok: true, msg: '你已在房间中', playerId: existingId, token: this.playerToToken.get(existingId) || null };
+    }
+    if (this.state.players.length >= 6) return { ok: false, msg: '房间已满（最多 6 人）' };
+
+    const id = this.newPlayerId();
+    const token = crypto.randomBytes(18).toString('hex');
+    const player = this.makePlayer(id, name, characterId);
 
     this.state.players.push(player);
+    this.socketToPlayer.set(socketId, id);
+    this.tokenToPlayer.set(token, id);
+    this.playerToToken.set(id, token);
     if (!this.hostId) this.hostId = id;
-    this.log(`${player.name}（${character.name}）加入了房间`, 'join');
+    const character = CHARACTERS.find((c) => c.id === player.characterId);
+    this.log(`${player.name}（${character ? character.name : player.characterId}）加入了房间`, 'join');
     this.broadcast();
-    return { ok: true };
+    return { ok: true, playerId: id, token };
+  }
+
+  playerIdForSocket(socketId) {
+    const playerId = this.socketToPlayer.get(socketId);
+    return playerId && this.getPlayer(playerId) ? playerId : null;
+  }
+
+  // 断线：先保留角色 5 分钟（标记离线，不破产/不移除；刷新页面或短时断网后可按凭证恢复）
+  disconnectPlayer(socketId) {
+    const playerId = this.socketToPlayer.get(socketId);
+    if (!playerId) return;
+    this.socketToPlayer.delete(socketId);
+    const player = this.getPlayer(playerId);
+    if (!player) return;
+
+    // 同一玩家还有其它在线连接（多标签页）时不算离线
+    let stillConnected = false;
+    this.socketToPlayer.forEach((pid) => { if (pid === playerId) stillConnected = true; });
+    if (stillConnected) return;
+
+    if (player.online) {
+      player.online = false;
+      this.broadcast();
+    }
+    const prev = this.disconnectTimers.get(playerId);
+    if (prev) clearTimeout(prev);
+    const ms = Math.max(0, Number(this.reconnectGraceMs) || 0);
+    const timer = setTimeout(() => this.expirePlayer(playerId), ms);
+    if (timer.unref) timer.unref();
+    this.disconnectTimers.set(playerId, timer);
+  }
+
+  // 宽限期（5 分钟）到：按真正离开处理（大厅移除 / 对局破产出局）
+  expirePlayer(playerId) {
+    this.disconnectTimers.delete(playerId);
+    const player = this.getPlayer(playerId);
+    if (!player || player.online) return;
+    this.log(`${player.name} 断线超过 ${Math.max(1, Math.round((Number(this.reconnectGraceMs) || 0) / 60000))} 分钟，按离开处理`, 'leave');
+    this.removePlayer(playerId);
+  }
+
+  // 重进恢复：凭 join 时下发的 token 找回原角色，接管新的 socket 连接
+  resumePlayer(socketId, token) {
+    const key = String(token || '');
+    if (!key) return { ok: false, msg: '缺少身份凭证' };
+    const playerId = this.tokenToPlayer.get(key);
+    const player = playerId ? this.getPlayer(playerId) : null;
+    if (!player) {
+      if (playerId) {
+        this.tokenToPlayer.delete(key);
+        this.playerToToken.delete(playerId);
+      }
+      return { ok: false, msg: '身份已过期，请重新加入房间' };
+    }
+
+    const timer = this.disconnectTimers.get(playerId);
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(playerId);
+    }
+    // 刷新 / 重新打开页面时，旧连接作废，由新连接接管
+    this.socketToPlayer.forEach((pid, sid) => {
+      if (pid === playerId && sid !== socketId) this.socketToPlayer.delete(sid);
+    });
+    this.socketToPlayer.set(socketId, playerId);
+    if (!player.online) player.online = true;
+    this.broadcast();
+    return { ok: true, playerId, token: key };
   }
 
   removePlayer(id) {
     const player = this.getPlayer(id);
     if (!player) return;
     player.online = false;
+    // 清理该玩家的身份凭证与离线计时器，之后需重新加入
+    const timer = this.disconnectTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      this.disconnectTimers.delete(id);
+    }
+    const token = this.playerToToken.get(id);
+    if (token) {
+      this.tokenToPlayer.delete(token);
+      this.playerToToken.delete(id);
+    }
+    this.socketToPlayer.forEach((pid, sid) => {
+      if (pid === id) this.socketToPlayer.delete(sid);
+    });
 
     if (this.state.phase === 'lobby') {
       this.state.players = this.state.players.filter((p) => p.id !== id);
@@ -294,7 +409,7 @@ class Game {
     this.declareBankrupt(player, true);
     this.log(`${player.name} 离开了游戏`, 'leave');
 
-    // 所有玩家都断线（例如全员刷新页面）：自动回到大厅并清掉旧玩家，方便重新开始
+    // 所有玩家都断线（例如全员关闭页面超过宽限期）：自动回到大厅并清掉旧玩家，方便重新开始
     const online = this.state.players.filter((p) => p.online);
     if (online.length === 0) {
       this.resetToLobby(false);
@@ -318,16 +433,25 @@ class Game {
   }
 
   // 重置回大厅：keepPlayers=true 时保留当前玩家（再来一局），false 时清空
+  // 保留玩家时沿用原玩家 ID / 重连凭证 / 离线状态与计时器，刷新后仍可继续扮演原角色
   resetToLobby(keepPlayers) {
     const keepMapId = this.state.mapId;
     const keepWinMoney = this.state.winMoney;
     const keepDiceCount = this.state.diceCount;
     const keepStartMoney = this.state.startMoney;
     const keepStartSalary = this.state.startSalary;
-    const players = keepPlayers
-      ? this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId }))
+    const keepHostId = keepPlayers && this.getPlayer(this.hostId) ? this.hostId : null;
+    const preserved = keepPlayers
+      ? this.state.players.map((p) => ({ id: p.id, name: p.name, characterId: p.characterId, online: p.online !== false }))
       : [];
-    this.hostId = null;
+    if (!keepPlayers) {
+      this.disconnectTimers.forEach((t) => clearTimeout(t));
+      this.disconnectTimers.clear();
+      this.socketToPlayer.clear();
+      this.tokenToPlayer.clear();
+      this.playerToToken.clear();
+    }
+    this.hostId = keepHostId;
     this.state = this.freshState();
     if (MAPS[keepMapId]) {
       this.state.mapId = keepMapId;
@@ -340,7 +464,12 @@ class Game {
     this.state.startSalary = (Number.isFinite(keepStartSalary) && keepStartSalary >= MIN_START_SALARY && keepStartSalary <= MAX_START_SALARY)
       ? keepStartSalary : START_SALARY;
     if (this.state.winMoney > 0 && this.state.winMoney <= this.initialMoneyFor('richStart')) this.state.winMoney = 0;
-    players.forEach((p) => this.addPlayer(p.id, p.name, p.characterId));
+    preserved.forEach((item) => {
+      const player = this.makePlayer(item.id, item.name, item.characterId);
+      player.online = item.online;
+      this.state.players.push(player);
+    });
+    if (keepPlayers && !this.hostId) this.hostId = this.state.players[0] ? this.state.players[0].id : null;
   }
 
   startGame(hostId) {
