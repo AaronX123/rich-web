@@ -38,9 +38,11 @@ npm start
 
 `android/` 是一个原生安卓工程：APK 内置 Node 18（nodejs-mobile）与整套服务器、前端资源，**不需要安装 Termux**。点开应用图标后会在手机进程内启动 `node server.js`（默认 3000 端口），并用全屏 WebView 打开游戏；手机开热点后，其他玩家仍用浏览器访问提示的局域网地址加入。
 
-- 已构建好的安装包（位于仓库外的 `dist/android/`，由 `android/build-apk.sh` 生成）：
-  - `rich-web-monopoly-arm64-v8a.apk` —— 绝大多数现代安卓手机（64 位）
-  - `rich-web-monopoly-armeabi-v7a.apk` —— 较老的 32 位安卓手机
+- 安装包下载（GitHub Releases，当前最新为 `android-20261218b`）：
+  - [rich-web-monopoly-arm64-v8a.apk](https://github.com/AaronX123/rich-web/releases/download/android-20261218b/rich-web-monopoly-arm64-v8a.apk) —— 绝大多数现代安卓手机（64 位，推荐）
+  - [rich-web-monopoly-armeabi-v7a.apk](https://github.com/AaronX123/rich-web/releases/download/android-20261218b/rich-web-monopoly-armeabi-v7a.apk) —— 较老的 32 位安卓手机
+  - [rich-web-monopoly-x86_64.apk](https://github.com/AaronX123/rich-web/releases/download/android-20261218b/rich-web-monopoly-x86_64.apk) —— x86_64 模拟器 / 特殊设备
+  - 全部版本与更新记录见 [Releases](https://github.com/AaronX123/rich-web/releases)；也可以自行运行 `android/build-apk.sh` 构建，产物输出到 `dist/android/`。
 - 首次启动会把内置资源（约 40MB）解压到应用内部目录，稍等几秒；之后启动更快。
 - 启动页和游戏大厅顶部都会醒目展示**好友加入地址**（如 `http://192.168.x.x:3000`），点地址或「复制」按钮即可复制发给朋友（安卓端走原生剪贴板，普通浏览器走 Clipboard API 并有降级方案）；朋友连上同一个 Wi-Fi / 热点后，用浏览器打开该地址即可加入。
 - 按返回键会把游戏退到后台、内置服务器继续运行；从最近任务中划掉应用才会真正退出（对局状态也会清空）。
