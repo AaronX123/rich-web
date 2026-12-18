@@ -32,8 +32,40 @@ app.get('/health', (req, res) => {
 function reply(cb, result) { if (typeof cb === 'function') cb(result); }
 const NO_SESSION = { ok: false, msg: '连接已失效，请刷新页面' };
 
+// 列出本机可被局域网内其他设备访问的 IPv4 地址（按可信度排序：无线/有线网卡优先，跳过虚拟网卡与链路本地地址）
+function lanAddresses() {
+  const nets = os.networkInterfaces();
+  const list = [];
+  Object.keys(nets).forEach((name) => {
+    const lower = String(name || '').toLowerCase();
+    if (/^(rmnet|ccmni|dummy|tun|p2p)/.test(lower)) return;
+    // 跳过虚拟机 / 容器等虚拟网卡，避免把好友地址指向不可达的 IP
+    if (/vmnet|vmware|vbox|virtualbox|docker|virbr|vethernet|hyper-v|utun|wsl|br-/.test(lower)) return;
+    (nets[name] || []).forEach((net) => {
+      if (net.family !== 'IPv4' || net.internal) return;
+      if (String(net.address).indexOf('169.254.') === 0) return;
+      let score = 0;
+      if (/wlan|swlan|wifi|wi-fi/.test(lower)) score += 4;
+      else if (/eth|br|ap/.test(lower)) score += 2;
+      if (net.address.indexOf('192.168.') === 0) score += 2;
+      else if (net.address.indexOf('172.') === 0) score += 1;
+      else if (net.address.indexOf('10.') === 0) score += 1;
+      list.push({ name, address: net.address, score });
+    });
+  });
+  list.sort((a, b) => b.score - a.score);
+  return list;
+}
+
 io.on('connection', (socket) => {
-  // 新连接先同步一次完整状态
+  // 先告诉客户端当前服务器端口与可用的局域网 IP，用于在大厅展示「好友加入地址」
+  // （放在 state 之前发：客户端首次渲染大厅时就能拿到正确 IP，避免先闪一下 127.0.0.1）
+  const addr = server.address();
+  socket.emit('netInfo', {
+    port: (addr && addr.port) || PORT,
+    addresses: lanAddresses().map((item) => item.address),
+  });
+  // 新连接同步一次完整状态
   socket.emit('state', game.serialize());
 
   // socket 与玩家身份分离：事件统一用稳定玩家 ID 操作（刷新/重连后身份不变）
@@ -131,14 +163,7 @@ io.on('connection', (socket) => {
 });
 
 function printAddresses() {
-  const nets = os.networkInterfaces();
-  const list = [];
-  Object.keys(nets).forEach((name) => {
-    (nets[name] || []).forEach((net) => {
-      if (net.family === 'IPv4' && !net.internal) list.push({ name, address: net.address });
-    });
-  });
-  return list;
+  return lanAddresses().map(({ name, address }) => ({ name, address }));
 }
 
 // 启动监听：端口被占用时不再直接抛错崩溃

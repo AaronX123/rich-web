@@ -1,6 +1,8 @@
 package com.richweb.monopoly;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -19,6 +21,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -67,6 +70,10 @@ public class MainActivity extends Activity {
   private LinearLayout statusBox;
   private TextView statusText;
   private Button retryBtn;
+  private LinearLayout lanPanel;
+  private TextView lanUrlText;
+  private Button copyLanBtn;
+  private String currentLanUrl = null;
   private boolean backToastShown = false;
 
   @Override
@@ -79,6 +86,8 @@ public class MainActivity extends Activity {
     }
     buildUi();
     startServerAndLoad();
+    // 启动页先把好友加入地址显示出来（默认端口 3000，服务就绪后按实际端口刷新）
+    updateLanInfo(PORTS[0]);
   }
 
   // ---------------------------------------------------------------- UI
@@ -121,6 +130,50 @@ public class MainActivity extends Activity {
     tlp.topMargin = dp(14);
     statusBox.addView(statusText, tlp);
 
+    // 启动页的「好友加入地址」：醒目展示局域网 IP，可点击按钮复制
+    lanPanel = new LinearLayout(this);
+    lanPanel.setOrientation(LinearLayout.VERTICAL);
+    lanPanel.setGravity(Gravity.CENTER);
+    lanPanel.setVisibility(View.GONE);
+
+    TextView lanLabel = new TextView(this);
+    lanLabel.setText("好友加入地址（同一 Wi-Fi / 热点）");
+    lanLabel.setTextColor(Color.parseColor("#cfd6e4"));
+    lanLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+    lanLabel.setGravity(Gravity.CENTER);
+    lanPanel.addView(lanLabel);
+
+    lanUrlText = new TextView(this);
+    lanUrlText.setText("");
+    lanUrlText.setTextColor(Color.parseColor("#f6c453"));
+    lanUrlText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+    lanUrlText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+    lanUrlText.setGravity(Gravity.CENTER);
+    lanUrlText.setTextIsSelectable(true);
+    LinearLayout.LayoutParams ullp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    ullp.topMargin = dp(6);
+    lanPanel.addView(lanUrlText, ullp);
+
+    copyLanBtn = new Button(this);
+    copyLanBtn.setText("复制地址");
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    clp.topMargin = dp(8);
+    lanPanel.addView(copyLanBtn, clp);
+    copyLanBtn.setOnClickListener(new View.OnClickListener() {
+      @Override public void onClick(View v) {
+        if (currentLanUrl == null || currentLanUrl.isEmpty()) return;
+        copyToClipboard(currentLanUrl);
+        Toast.makeText(MainActivity.this, "已复制：" + currentLanUrl, Toast.LENGTH_SHORT).show();
+      }
+    });
+
+    LinearLayout.LayoutParams lanLp = new LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    lanLp.topMargin = dp(22);
+    statusBox.addView(lanPanel, lanLp);
+
     retryBtn = new Button(this);
     retryBtn.setText("重试");
     retryBtn.setVisibility(View.GONE);
@@ -157,6 +210,8 @@ public class MainActivity extends Activity {
   }
 
   private void setupWebView() {
+    // 原生剪贴板桥：网页里的「复制」按钮在 WebView 中也能稳定复制
+    webView.addJavascriptInterface(new HostBridge(), "AndroidHost");
     // 调试包开启 WebView 远程调试（chrome://inspect），正式包不开启
     if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
       WebView.setWebContentsDebuggingEnabled(true);
@@ -335,9 +390,51 @@ public class MainActivity extends Activity {
         String tip = "服务器已启动：" + url;
         if (lanIp != null) tip += "\n局域网地址：http://" + lanIp + ":" + port + "（其他玩家用浏览器访问）";
         Log.i(TAG, tip);
-        Toast.makeText(MainActivity.this, tip, Toast.LENGTH_LONG).show();
+        // 不再用一闪而过的 Toast：启动页与大厅都有醒目的「好友加入地址」+ 复制按钮
+        updateLanInfo(port);
       }
     });
+  }
+
+  // 读取局域网 IP 并刷新启动页上的地址展示
+  private void updateLanInfo(final int port) {
+    new Thread(new Runnable() {
+      @Override public void run() {
+        final String ip = getLanIp();
+        if (ip == null) return;
+        final String url = "http://" + ip + ":" + port;
+        ui.post(new Runnable() {
+          @Override public void run() {
+            currentLanUrl = url;
+            lanUrlText.setText(url);
+            lanPanel.setVisibility(View.VISIBLE);
+          }
+        });
+      }
+    }, "richweb-lan").start();
+  }
+
+  // 写入系统剪贴板（网页 JS 桥与原生按钮共用）
+  private void copyToClipboard(final String text) {
+    if (text == null) return;
+    ui.post(new Runnable() {
+      @Override public void run() {
+        try {
+          ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+          if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("好友加入地址", text));
+        } catch (Throwable t) {
+          Log.w(TAG, "clipboard copy failed", t);
+        }
+      }
+    });
+  }
+
+  // 暴露给网页的桥：window.AndroidHost.copyText(url)
+  public class HostBridge {
+    @JavascriptInterface
+    public void copyText(String text) {
+      copyToClipboard(text);
+    }
   }
 
   // ---------------------------------------------------------------- 资源解压

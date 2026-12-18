@@ -4,7 +4,7 @@
 
   // 与服务器 game/config.js 的 ASSET_VERSION 保持一致；
   // 若浏览器仍缓存着旧版脚本，收到状态时发现版本不一致会自动刷新页面。
-  const CLIENT_VERSION = '20261217i';
+  const CLIENT_VERSION = '20261218b';
   const socket = io();
   const DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
   const $ = (sel) => document.querySelector(sel);
@@ -40,6 +40,7 @@
     char: null,
     identity: loadIdentity(),
     resuming: false,
+    netInfo: null,
     dice: [1, 1],
     lastSeq: 0,
     eventPrimed: false,
@@ -295,6 +296,71 @@
     div.textContent = msg;
     box.appendChild(div);
     setTimeout(() => div.remove(), 7000);
+  }
+
+  // ---------- 好友加入地址（局域网 IP）与复制 ----------
+  function isLoopbackHost() {
+    const h = String(location.hostname || '').toLowerCase();
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]';
+  }
+  // 好友可用的地址列表：当前若是通过局域网地址打开则优先用它，否则用服务端上报的局域网 IP
+  function inviteUrls() {
+    const port = (ui.netInfo && ui.netInfo.port) || location.port || '3000';
+    const urls = [];
+    const add = (u) => { if (u && urls.indexOf(u) < 0) urls.push(u); };
+    if (!isLoopbackHost() && /^https?:/.test(location.protocol || '')) add(location.origin);
+    const addrs = (ui.netInfo && ui.netInfo.addresses) || [];
+    addrs.forEach((ip) => add('http://' + ip + ':' + port));
+    if (!urls.length) add(location.origin || ('http://127.0.0.1:' + port));
+    return urls;
+  }
+  function inviteCardHtml() {
+    const urls = inviteUrls();
+    const primary = urls[0];
+    const others = urls.slice(1);
+    return `<div class="invite-card">
+      <div class="invite-card__title">📡 好友加入地址</div>
+      <div class="invite-card__row">
+        <span class="invite-url" id="inviteUrl" data-action="copyInvite" data-url="${esc(primary)}" title="点击复制">${esc(primary)}</span>
+        <button type="button" class="btn btn-sm btn-gold invite-copy" data-action="copyInvite" data-url="${esc(primary)}">复制</button>
+      </div>
+      ${others.length ? `<div class="invite-card__others">${others.map((u) =>
+        `<button type="button" class="invite-alt" data-action="copyInvite" data-url="${esc(u)}" title="点击复制">${esc(u)}</button>`).join('')}</div>` : ''}
+      <div class="invite-card__hint">朋友连上同一个 Wi-Fi / 热点后，用浏览器打开上面的地址即可加入</div>
+    </div>`;
+  }
+  function legacyCopy(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.left = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (err) {
+      return false;
+    }
+  }
+  // 复制文本：安卓壳提供原生剪贴板桥（最稳），否则用 Clipboard API，最后降级 execCommand
+  function copyText(text) {
+    const value = String(text == null ? '' : text);
+    if (window.AndroidHost && typeof window.AndroidHost.copyText === 'function') {
+      try { window.AndroidHost.copyText(value); return Promise.resolve(true); } catch (err) { /* 走网页方案 */ }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(value)
+        .then(() => true)
+        .catch(() => legacyCopy(value));
+    }
+    return Promise.resolve(legacyCopy(value));
   }
 
   // 玩家间行为的浮空提示：默认 7 秒后自动消失，也可点 × 提前关闭
@@ -1014,6 +1080,7 @@
       layer.innerHTML = `<div class="lobby">
         <h1>🎲 大富翁</h1>
         <div class="subtitle">输入昵称、选择角色，加入房间</div>
+        ${inviteCardHtml()}
         <div class="field-label">你的昵称</div>
         <input id="nameInput" class="name-input" maxlength="12" placeholder="例如：阿土伯" value="${esc(ui.name)}">
         <div class="field-label">选择角色（每人技能不同）</div>
@@ -1026,7 +1093,6 @@
           </div>`).join('')}
         </div>
         <button class="btn btn-primary lobby-btn" data-action="join">加入房间 →</button>
-        <div class="room-tip" style="margin-top:12px">房主在安卓手机上启动服务器后，其他玩家连接同一热点，用浏览器打开 <b>http://房主IP:3000</b></div>
       </div>`;
       if (wasFocused) {
         const nextInput = $('#nameInput');
@@ -1091,6 +1157,7 @@
     layer.innerHTML = `<div class="lobby">
       <h1>🏠 游戏大厅</h1>
       <div class="subtitle">等待玩家加入，房主点击开始</div>
+      ${inviteCardHtml()}
       <div class="field-label">${isHost ? '选择地图（点击切换）' : '本次地图：' + esc((state.map && state.map.name) || '')}</div>
       <div class="map-grid">${mapCards}</div>
       <div class="field-label" style="margin-top:14px">${isHost ? '胜利条件（点击选择）' : '本局胜利条件：' + esc(winRuleText())}</div>
@@ -1149,9 +1216,6 @@
       ${isHost
         ? `<button class="btn btn-primary lobby-btn" data-action="start" ${state.players.length < 2 ? 'disabled' : ''}>开始游戏（${state.players.length} 人）</button>`
         : `<div class="room-tip">等待房主开始游戏…</div>`}
-      <div class="room-tip" style="margin-top:14px">
-        把本页地址 <b>${esc(location.host)}</b> 发给同一局域网的朋友，他们打开即可加入。
-      </div>
     </div>`;
   }
 
@@ -1635,6 +1699,21 @@
         ui.char = target.dataset.char;
         renderLobby();
         break;
+      case 'copyInvite': {
+        const url = target.dataset.url || '';
+        if (!url) break;
+        copyText(url).then((ok) => {
+          if (!ok) { toast('复制失败，请长按地址手动复制', true); return; }
+          toast('📋 已复制好友加入地址：' + url);
+          const btn = target.classList.contains('invite-copy') ? target : null;
+          if (btn) {
+            const old = btn.textContent;
+            btn.textContent = '已复制 ✓';
+            setTimeout(() => { if (btn.isConnected) btn.textContent = old; }, 1800);
+          }
+        });
+        break;
+      }
       case 'join': {
         const input = $('#nameInput');
         ui.name = input ? input.value.trim() : ui.name;
@@ -1914,6 +1993,16 @@
   });
 
   socket.on('toast', (msg) => toast(msg, true));
+
+  // 服务器上报的局域网地址：到达后刷新大厅里的「好友加入地址」
+  socket.on('netInfo', (info) => {
+    if (!info || typeof info !== 'object') return;
+    ui.netInfo = {
+      port: Number(info.port) || 3000,
+      addresses: Array.isArray(info.addresses) ? info.addresses.filter((ip) => typeof ip === 'string' && ip) : [],
+    };
+    if (state && state.phase === 'lobby') renderLobby();
+  });
 
   renderAudioButtons();
 })();
